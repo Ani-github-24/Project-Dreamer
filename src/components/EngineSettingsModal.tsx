@@ -17,14 +17,28 @@ import {
 import type { CSNode } from '@/types/taxonomy';
 import { CSNodeSchema } from '@/lib/schemas';
 import type { ByokProvider, ByokSettings } from '@/lib/browserGraphStore';
+import {
+  CandidateFitRatingSchema,
+  LockedCapstoneStateSchema,
+  type CandidateFitRating,
+  type LockedCapstoneState,
+} from '@/lib/capstonePlanner';
 
 interface EngineSettingsModalProps {
   settings: ByokSettings;
   hasServerApi: boolean;
   aiNodeCount: number;
   allNodes: CSNode[];
+  lockedCapstone: LockedCapstoneState | null;
+  fitRatings: Record<string, CandidateFitRating>;
   onSaveSettings: (next: ByokSettings) => void;
-  onImportNodes: (imported: CSNode[]) => Promise<void>;
+  onImportNodes: (
+    imported: CSNode[],
+    extras?: {
+      lockedCapstone?: LockedCapstoneState | null;
+      fitRatings?: Record<string, CandidateFitRating>;
+    }
+  ) => Promise<void>;
   onClearBrowserCache: () => Promise<void>;
 }
 
@@ -33,6 +47,8 @@ export function EngineSettingsModal({
   hasServerApi,
   aiNodeCount,
   allNodes,
+  lockedCapstone,
+  fitRatings,
   onSaveSettings,
   onImportNodes,
   onClearBrowserCache,
@@ -80,7 +96,16 @@ export function EngineSettingsModal({
 
   const handleExportJson = () => {
     const aiNodes = allNodes.filter((n) => n.isAiGenerated || n.hasChildren);
-    const payload = JSON.stringify({ exportedAt: new Date().toISOString(), nodes: aiNodes }, null, 2);
+    const payload = JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        nodes: aiNodes,
+        lockedCapstone,
+        fitRatings,
+      },
+      null,
+      2
+    );
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -97,7 +122,13 @@ export function EngineSettingsModal({
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as { nodes?: unknown } | unknown[];
+      const parsed = JSON.parse(text) as
+        | {
+            nodes?: unknown;
+            lockedCapstone?: unknown;
+            fitRatings?: unknown;
+          }
+        | unknown[];
       const rawList = Array.isArray(parsed)
         ? parsed
         : Array.isArray(parsed?.nodes)
@@ -110,13 +141,40 @@ export function EngineSettingsModal({
         if (res.success) validNodes.push(res.data);
       }
 
-      if (validNodes.length === 0) {
-        setImportMessage('No valid CSNode records found in JSON.');
+      let importedLock: LockedCapstoneState | null | undefined;
+      let importedRatings: Record<string, CandidateFitRating> | undefined;
+
+      if (!Array.isArray(parsed) && parsed && typeof parsed === 'object') {
+        if (parsed.lockedCapstone) {
+          const lockCheck = LockedCapstoneStateSchema.safeParse(
+            parsed.lockedCapstone
+          );
+          if (lockCheck.success) importedLock = lockCheck.data;
+        }
+        if (parsed.fitRatings && typeof parsed.fitRatings === 'object') {
+          const ratingsMap: Record<string, CandidateFitRating> = {};
+          for (const [k, v] of Object.entries(
+            parsed.fitRatings as Record<string, unknown>
+          )) {
+            const ratingCheck = CandidateFitRatingSchema.safeParse(v);
+            if (ratingCheck.success) ratingsMap[k] = ratingCheck.data;
+          }
+          if (Object.keys(ratingsMap).length > 0) importedRatings = ratingsMap;
+        }
+      }
+
+      if (validNodes.length === 0 && !importedLock && !importedRatings) {
+        setImportMessage('No valid CSNode or capstone records found in JSON.');
         return;
       }
 
-      await onImportNodes(validNodes);
-      setImportMessage(`Imported ${validNodes.length} nodes into browser cache.`);
+      await onImportNodes(validNodes, {
+        lockedCapstone: importedLock,
+        fitRatings: importedRatings,
+      });
+      setImportMessage(
+        `Imported ${validNodes.length} nodes${importedLock ? ' + locked capstone' : ''} into browser cache.`
+      );
     } catch {
       setImportMessage('Invalid JSON file.');
     } finally {

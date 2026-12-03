@@ -3,6 +3,13 @@ import { mapDbRowToCSNode } from '../src/lib/nodeMapper';
 import { CSNodeSchema } from '../src/lib/schemas';
 import { synthesizeSubNodes } from '../src/lib/llmSynthesizer';
 import { buildCapstoneProposalMarkdown } from '../src/lib/proposalMarkdown';
+import {
+  buildCapstoneCharterMarkdown,
+  buildFourSemesterRoadmap,
+  computeCompositeFitScore,
+  computeDefaultFitRating,
+  createInitialLockedCapstone,
+} from '../src/lib/capstonePlanner';
 import { computeSeededOrbitalPositions } from '../src/lib/orbitalLayout';
 import { NextRequest } from 'next/server';
 import { GET as expandGet, POST as expandPost } from '../src/app/api/expand/route';
@@ -53,6 +60,18 @@ async function main() {
       );
       const md = buildCapstoneProposalMarkdown(node, [node]);
       await assert(!md.includes('undefined'), `Markdown for ${node.id} contains "undefined"`);
+      const fit = computeDefaultFitRating(node);
+      const fitScore = computeCompositeFitScore(fit);
+      await assert(fitScore >= 20 && fitScore <= 100, `Invalid fit score ${fitScore} for ${node.id}`);
+      const roadmap = buildFourSemesterRoadmap(node);
+      await assert(roadmap.length === 4, `Expected 4 semesters for ${node.id}`);
+      const charter = buildCapstoneCharterMarkdown({
+        node,
+        ancestors: [node],
+        lockedState: createInitialLockedCapstone(node),
+        fitRating: fit,
+      });
+      await assert(!charter.includes('undefined'), `Charter MD for ${node.id} contains "undefined"`);
     }
 
     if (kids.length >= 2) {

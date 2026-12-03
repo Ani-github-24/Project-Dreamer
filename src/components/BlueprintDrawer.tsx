@@ -16,6 +16,7 @@ import {
   Gauge,
   GraduationCap,
   Loader2,
+  Lock,
   Sparkles,
   Target,
   Waypoints,
@@ -33,10 +34,12 @@ interface BlueprintDrawerProps {
   isBookmarked: boolean;
   isShortlistFull: boolean;
   isExpanding: boolean;
+  isLockedCapstone?: boolean;
   onClose: () => void;
   onToggleBookmark: (nodeId: string) => void;
   onNavigateToNode: (nodeId: string) => void;
   onExpandNode: (nodeId: string) => void;
+  onLockCapstone?: (nodeId: string) => void;
 }
 
 const DIFFICULTY_STYLES: Record<string, string> = {
@@ -51,10 +54,12 @@ export function BlueprintDrawer({
   isBookmarked,
   isShortlistFull,
   isExpanding,
+  isLockedCapstone = false,
   onClose,
   onToggleBookmark,
   onNavigateToNode,
   onExpandNode,
+  onLockCapstone,
 }: BlueprintDrawerProps) {
   const [copiedArxivId, setCopiedArxivId] = useState<string | null>(null);
   const [exportedFlag, setExportedFlag] = useState(false);
@@ -271,6 +276,23 @@ export function BlueprintDrawer({
                   </>
                 )}
               </button>
+
+              {onLockCapstone && (
+                <button
+                  type="button"
+                  onClick={() => onLockCapstone(node.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                    isLockedCapstone
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  }`}
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>
+                    {isLockedCapstone ? 'Locked (View 4-Sem Plan)' : 'Lock In Topic'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 

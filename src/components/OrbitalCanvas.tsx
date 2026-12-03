@@ -19,16 +19,26 @@ import { BlueprintDrawer } from '@/components/BlueprintDrawer';
 import { ShortlistTray } from '@/components/ShortlistTray';
 import { SearchCommandBar } from '@/components/SearchCommandBar';
 import { EngineSettingsModal } from '@/components/EngineSettingsModal';
+import { CapstoneLockModal } from '@/components/CapstoneLockModal';
 import {
   clearBrowserExpandedNodes,
   DEFAULT_BYOK_SETTINGS,
   loadBrowserExpandedNodes,
   loadByokSettings,
+  loadFitRatings,
+  loadLockedCapstone,
   mergeNodesById,
   saveBrowserExpandedNodes,
   saveByokSettings,
+  saveFitRatings,
+  saveLockedCapstone,
   type ByokSettings,
 } from '@/lib/browserGraphStore';
+import {
+  createInitialLockedCapstone,
+  type CandidateFitRating,
+  type LockedCapstoneState,
+} from '@/lib/capstonePlanner';
 import { expandNodeInBrowser } from '@/lib/clientExpand';
 
 const SHORTLIST_STORAGE_KEY = 'cs-dreamer-shortlist-v1';
@@ -67,6 +77,12 @@ export function OrbitalCanvas({
   const [hasServerApi, setHasServerApi] = useState(false);
   const [byokSettings, setByokSettings] =
     useState<ByokSettings>(DEFAULT_BYOK_SETTINGS);
+  const [lockedCapstone, setLockedCapstone] =
+    useState<LockedCapstoneState | null>(null);
+  const [fitRatings, setFitRatings] = useState<
+    Record<string, CandidateFitRating>
+  >({});
+  const [isCharterOpen, setIsCharterOpen] = useState(false);
 
   // Reactive graph indexes built from current nodesList (seed + DB-cached AI expansions)
   const nodesById = useMemo(
@@ -114,10 +130,12 @@ export function OrbitalCanvas({
     [nodesById]
   );
 
-  // Hydrate browser IndexedDB cache, BYOK settings, and (if full-stack) SQLite /api/nodes
+  // Hydrate browser IndexedDB cache, BYOK settings, locked capstone, and fit ratings
   useEffect(() => {
     let cancelled = false;
     setByokSettings(loadByokSettings());
+    setLockedCapstone(loadLockedCapstone());
+    setFitRatings(loadFitRatings());
 
     async function hydrateGraph() {
       const browserNodes = await loadBrowserExpandedNodes();
@@ -489,17 +507,97 @@ export function OrbitalCanvas({
     saveByokSettings(next);
   }, []);
 
-  const handleImportNodes = useCallback(async (imported: CSNode[]) => {
-    await saveBrowserExpandedNodes(imported);
-    setNodesList((prev) => mergeNodesById(prev, imported));
+  const handleUpdateFitRating = useCallback(
+    (nodeId: string, next: CandidateFitRating) => {
+      setFitRatings((prev) => {
+        const updated = { ...prev, [nodeId]: next };
+        saveFitRatings(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleLockCapstone = useCallback(
+    (nodeId: string) => {
+      const target = getLiveNode(nodeId);
+      if (!target) return;
+
+      setLockedCapstone((prev) => {
+        if (prev && prev.nodeId === nodeId) {
+          return prev;
+        }
+        const created = createInitialLockedCapstone(target);
+        saveLockedCapstone(created);
+        return created;
+      });
+      setIsCharterOpen(true);
+    },
+    [getLiveNode]
+  );
+
+  const handleUpdateLockedCapstone = useCallback((next: LockedCapstoneState) => {
+    setLockedCapstone(next);
+    saveLockedCapstone(next);
   }, []);
+
+  const handleUnlockCapstone = useCallback(() => {
+    setLockedCapstone(null);
+    saveLockedCapstone(null);
+    setIsCharterOpen(false);
+  }, []);
+
+  const handleImportNodes = useCallback(
+    async (
+      imported: CSNode[],
+      extras?: {
+        lockedCapstone?: LockedCapstoneState | null;
+        fitRatings?: Record<string, CandidateFitRating>;
+      }
+    ) => {
+      if (imported.length > 0) {
+        await saveBrowserExpandedNodes(imported);
+        setNodesList((prev) => mergeNodesById(prev, imported));
+      }
+      if (extras?.lockedCapstone) {
+        setLockedCapstone(extras.lockedCapstone);
+        saveLockedCapstone(extras.lockedCapstone);
+      }
+      if (extras?.fitRatings) {
+        setFitRatings((prev) => {
+          const merged = { ...prev, ...extras.fitRatings };
+          saveFitRatings(merged);
+          return merged;
+        });
+      }
+    },
+    []
+  );
 
   const handleClearBrowserCache = useCallback(async () => {
     await clearBrowserExpandedNodes();
     setNodesList(safeInitialNodes);
     setActiveNodeId(ROOT_NODE_ID);
     setInspectedNodeId(null);
-  }, [safeInitialNodes]);
+    if (
+      lockedCapstone &&
+      !safeInitialNodes.some((n) => n.id === lockedCapstone.nodeId)
+    ) {
+      setLockedCapstone(null);
+      saveLockedCapstone(null);
+      setIsCharterOpen(false);
+    }
+  }, [lockedCapstone, safeInitialNodes]);
+
+  const lockedCapstoneNode = useMemo(
+    () => (lockedCapstone ? getLiveNode(lockedCapstone.nodeId) ?? null : null),
+    [lockedCapstone, getLiveNode]
+  );
+
+  const lockedCapstoneAncestors = useMemo(
+    () => (lockedCapstoneNode ? getLiveAncestors(lockedCapstoneNode.id) : []),
+    [lockedCapstoneNode, getLiveAncestors]
+  );
 
   const isPreviewingSatellite = previewNode.id !== activeNode.id;
   const isDrawerOpen = Boolean(inspectedNode?.capstoneBlueprint);
@@ -529,6 +627,8 @@ export function OrbitalCanvas({
                 hasServerApi={hasServerApi}
                 aiNodeCount={aiNodeCount}
                 allNodes={nodesList}
+                lockedCapstone={lockedCapstone}
+                fitRatings={fitRatings}
                 onSaveSettings={handleSaveByokSettings}
                 onImportNodes={handleImportNodes}
                 onClearBrowserCache={handleClearBrowserCache}
@@ -738,6 +838,12 @@ export function OrbitalCanvas({
         <footer className="pointer-events-none relative z-30 flex flex-col-reverse gap-3 px-4 pb-4 sm:px-6 sm:pb-5 lg:flex-row lg:items-end lg:justify-between">
           <ShortlistTray
             shortlistedNodes={shortlistedNodes}
+            lockedCapstoneNode={lockedCapstoneNode}
+            fitRatings={fitRatings}
+            getAncestors={getLiveAncestors}
+            onUpdateFitRating={handleUpdateFitRating}
+            onLockCapstone={handleLockCapstone}
+            onOpenLockedCharter={() => setIsCharterOpen(true)}
             onRemove={handleRemoveBookmark}
             onInspectNode={handleInspectBlueprint}
             onClearAll={handleClearShortlist}
@@ -763,10 +869,28 @@ export function OrbitalCanvas({
         isExpanding={Boolean(
           inspectedNode && expandingNodeId === inspectedNode.id
         )}
+        isLockedCapstone={Boolean(
+          inspectedNode && lockedCapstone?.nodeId === inspectedNode.id
+        )}
         onClose={() => setInspectedNodeId(null)}
         onToggleBookmark={handleToggleBookmark}
         onNavigateToNode={(nodeId) => navigateToNode(nodeId)}
         onExpandNode={(nodeId) => void expandNodeRecursively(nodeId)}
+        onLockCapstone={handleLockCapstone}
+      />
+
+      {/* Locked-In 2-Year Capstone Charter & 4-Semester Execution Modal */}
+      <CapstoneLockModal
+        isOpen={isCharterOpen}
+        lockedState={lockedCapstone}
+        lockedNode={lockedCapstoneNode}
+        ancestors={lockedCapstoneAncestors}
+        fitRating={
+          lockedCapstoneNode ? fitRatings[lockedCapstoneNode.id] : undefined
+        }
+        onClose={() => setIsCharterOpen(false)}
+        onUpdateLockedState={handleUpdateLockedCapstone}
+        onUnlock={handleUnlockCapstone}
       />
     </div>
   );

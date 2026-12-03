@@ -1,11 +1,19 @@
 import type { CSNode } from '@/types/taxonomy';
 import { CSNodeSchema } from '@/lib/schemas';
+import {
+  CandidateFitRatingSchema,
+  LockedCapstoneStateSchema,
+  type CandidateFitRating,
+  type LockedCapstoneState,
+} from '@/lib/capstonePlanner';
 
 const IDB_NAME = 'project-dreamer-db';
 const IDB_VERSION = 1;
 const IDB_STORE = 'expanded_nodes';
 const LS_NODES_FALLBACK_KEY = 'project-dreamer-expanded-nodes-v1';
 const LS_BYOK_KEY = 'project-dreamer-byok-v1';
+const LS_LOCKED_CAPSTONE_KEY = 'project-dreamer-locked-capstone-v1';
+const LS_FIT_RATINGS_KEY = 'project-dreamer-fit-ratings-v1';
 
 export type ByokProvider = 'auto' | 'gemini' | 'openai';
 
@@ -187,4 +195,61 @@ export function mergeNodesById(base: CSNode[], overlay: CSNode[]): CSNode[] {
     }
   }
   return Array.from(map.values());
+}
+
+export function loadLockedCapstone(): LockedCapstoneState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(LS_LOCKED_CAPSTONE_KEY);
+    if (!raw) return null;
+    const parsed = LockedCapstoneStateSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLockedCapstone(state: LockedCapstoneState | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!state) {
+      window.localStorage.removeItem(LS_LOCKED_CAPSTONE_KEY);
+    } else {
+      window.localStorage.setItem(LS_LOCKED_CAPSTONE_KEY, JSON.stringify(state));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadFitRatings(): Record<string, CandidateFitRating> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(LS_FIT_RATINGS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+
+    const valid: Record<string, CandidateFitRating> = {};
+    for (const [nodeId, rating] of Object.entries(parsed)) {
+      const checked = CandidateFitRatingSchema.safeParse(rating);
+      if (checked.success) {
+        valid[nodeId] = checked.data;
+      }
+    }
+    return valid;
+  } catch {
+    return {};
+  }
+}
+
+export function saveFitRatings(
+  ratings: Record<string, CandidateFitRating>
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LS_FIT_RATINGS_KEY, JSON.stringify(ratings));
+  } catch {
+    // Ignore storage errors
+  }
 }

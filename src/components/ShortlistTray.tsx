@@ -1,24 +1,42 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Award,
   BookmarkCheck,
+  CalendarRange,
+  Check,
   Columns3,
   Cpu,
   Gauge,
   GraduationCap,
   Layers,
+  Lock,
   Sparkles,
+  Target,
   Trophy,
   X,
 } from 'lucide-react';
 import type { CSNode } from '@/types/taxonomy';
 import { getComparisonMeta } from '@/data/seedOntology';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
+import {
+  computeCompositeFitScore,
+  computeDefaultFitRating,
+  LAB_READINESS_OPTIONS,
+  type CandidateFitRating,
+  type LabReadinessLevel,
+} from '@/lib/capstonePlanner';
 
 interface ShortlistTrayProps {
   shortlistedNodes: CSNode[];
+  lockedCapstoneNode: CSNode | null;
+  fitRatings: Record<string, CandidateFitRating>;
+  getAncestors: (nodeId: string) => CSNode[];
+  onUpdateFitRating: (nodeId: string, next: CandidateFitRating) => void;
+  onLockCapstone: (nodeId: string) => void;
+  onOpenLockedCharter: () => void;
   onRemove: (nodeId: string) => void;
   onInspectNode: (nodeId: string) => void;
   onClearAll: () => void;
@@ -28,6 +46,12 @@ const MAX_SLOTS = 3;
 
 export function ShortlistTray({
   shortlistedNodes,
+  lockedCapstoneNode,
+  fitRatings,
+  getAncestors,
+  onUpdateFitRating,
+  onLockCapstone,
+  onOpenLockedCharter,
   onRemove,
   onInspectNode,
   onClearAll,
@@ -47,12 +71,32 @@ export function ShortlistTray({
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
   }, [isCompareOpen]);
 
+  const effectiveRatings = useMemo(() => {
+    const map = new Map<string, { rating: CandidateFitRating; score: number }>();
+    for (const node of shortlistedNodes) {
+      const rating = fitRatings[node.id] ?? computeDefaultFitRating(node);
+      map.set(node.id, {
+        rating,
+        score: computeCompositeFitScore(rating),
+      });
+    }
+    return map;
+  }, [shortlistedNodes, fitRatings]);
+
+  const topScore = useMemo(() => {
+    let best = -1;
+    for (const entry of effectiveRatings.values()) {
+      best = Math.max(best, entry.score);
+    }
+    return best;
+  }, [effectiveRatings]);
+
   const canCompare = shortlistedNodes.length >= 2;
 
   return (
     <>
       {/* Persistent Bottom-Left 3-Slot Floating Shortlist Tray */}
-      <div className="pointer-events-auto relative z-30 flex flex-col gap-2 rounded-2xl border border-slate-200/90 bg-white/88 p-3 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.16)] backdrop-blur-md sm:w-[340px]">
+      <div className="pointer-events-auto relative z-30 flex flex-col gap-2 rounded-2xl border border-slate-200/90 bg-white/88 p-3 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.16)] backdrop-blur-md sm:w-[356px]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <BookmarkCheck className="h-3.5 w-3.5 text-emerald-600" />
@@ -96,6 +140,26 @@ export function ShortlistTray({
           </div>
         </div>
 
+        {/* Locked-In Capstone Status Pill (if user locked a topic) */}
+        {lockedCapstoneNode && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/85 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Lock className="h-3 w-3 shrink-0 text-emerald-700" />
+              <span className="truncate text-[11px] font-semibold text-emerald-900">
+                Locked: {lockedCapstoneNode.label}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenLockedCharter}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-semibold text-white transition hover:bg-emerald-800"
+            >
+              <CalendarRange className="h-2.5 w-2.5" />
+              <span>4-Sem Plan</span>
+            </button>
+          </div>
+        )}
+
         {/* 3 Slots */}
         <div className="grid grid-cols-3 gap-1.5">
           {Array.from({ length: MAX_SLOTS }, (_, slotIdx) => {
@@ -112,11 +176,16 @@ export function ShortlistTray({
             }
 
             const theme = CATEGORY_THEMES[node.category];
+            const isLocked = lockedCapstoneNode?.id === node.id;
 
             return (
               <div
                 key={node.id}
-                className="group relative flex h-12 items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2 py-1.5 shadow-2xs transition hover:border-slate-300"
+                className={`group relative flex h-12 items-center gap-1.5 rounded-xl border px-2 py-1.5 shadow-2xs transition ${
+                  isLocked
+                    ? 'border-emerald-400 bg-emerald-50/60'
+                    : 'border-slate-200/90 bg-white hover:border-slate-300'
+                }`}
               >
                 <button
                   type="button"
@@ -150,7 +219,7 @@ export function ShortlistTray({
         </div>
       </div>
 
-      {/* Side-by-Side Comparison Modal */}
+      {/* Side-by-Side Comparison Matrix Modal */}
       <AnimatePresence>
         {isCompareOpen && shortlistedNodes.length >= 2 && (
           <motion.div
@@ -169,7 +238,7 @@ export function ShortlistTray({
               role="dialog"
               aria-modal="true"
               aria-label="Shortlisted Capstone Candidates Comparison"
-              className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+              className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
@@ -179,10 +248,10 @@ export function ShortlistTray({
                   </span>
                   <div>
                     <h2 className="text-base font-bold text-slate-900">
-                      Capstone Candidate Comparison Matrix
+                      Capstone Candidate Comparison &amp; Fit Scoring
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Evaluating {shortlistedNodes.length} shortlisted research directions across execution &amp; publication criteria
+                      Score lab readiness, team skill fit, and novelty across {shortlistedNodes.length} candidates, then lock in your 2-year topic
                     </p>
                   </div>
                 </div>
@@ -199,21 +268,33 @@ export function ShortlistTray({
 
               {/* Comparison Table */}
               <div className="flex-1 overflow-auto p-6">
-                <table className="w-full min-w-[680px] border-collapse text-left">
+                <table className="w-full min-w-[760px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-slate-200">
-                      <th className="w-48 pb-4 pr-4 align-bottom text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                      <th className="w-52 pb-4 pr-4 align-bottom text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                         Evaluation Axis
                       </th>
                       {shortlistedNodes.map((node) => {
                         const theme = CATEGORY_THEMES[node.category];
+                        const fitEntry = effectiveRatings.get(node.id)!;
+                        const isTop = fitEntry.score === topScore;
+                        const isLocked = lockedCapstoneNode?.id === node.id;
+                        const domainPath = getAncestors(node.id)
+                          .map((a) => a.label)
+                          .join(' › ');
+
                         return (
-                          <th
-                            key={node.id}
-                            className="pb-4 px-3 align-top"
-                          >
-                            <div className="rounded-2xl border border-slate-200/90 bg-slate-50/75 p-3">
-                              <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <th key={node.id} className="pb-4 px-3 align-top">
+                            <div
+                              className={`rounded-2xl border p-3.5 ${
+                                isLocked
+                                  ? 'border-emerald-400 bg-emerald-50/50'
+                                  : isTop
+                                    ? 'border-blue-300 bg-blue-50/35'
+                                    : 'border-slate-200/90 bg-slate-50/75'
+                              }`}
+                            >
+                              <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
                                 <span
                                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${theme.badgeClass}`}
                                 >
@@ -223,6 +304,34 @@ export function ShortlistTray({
                                   />
                                   {theme.shortLabel}
                                 </span>
+
+                                <div className="flex items-center gap-1.5">
+                                  {isTop && (
+                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                      <Award className="h-2.5 w-2.5" />
+                                      Top Fit
+                                    </span>
+                                  )}
+                                  <span className="rounded-full bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                                    {fitEntry.score}/100
+                                  </span>
+                                </div>
+                              </div>
+
+                              <p className="text-sm font-bold text-slate-900">
+                                {node.label}
+                              </p>
+                              <p className="mt-0.5 line-clamp-1 text-[10px] font-medium text-slate-400">
+                                {domainPath}
+                              </p>
+
+                              {node.capstoneBlueprint && (
+                                <p className="mt-1.5 line-clamp-2 text-[11px] font-medium text-slate-600">
+                                  {node.capstoneBlueprint.title}
+                                </p>
+                              )}
+
+                              <div className="mt-3 flex items-center justify-between gap-2">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -231,17 +340,34 @@ export function ShortlistTray({
                                   }}
                                   className="text-[11px] font-semibold text-blue-600 hover:text-blue-800"
                                 >
-                                  Inspect →
+                                  Blueprint →
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setIsCompareOpen(false);
+                                    onLockCapstone(node.id);
+                                  }}
+                                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                                    isLocked
+                                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                      : 'bg-slate-900 text-white hover:bg-slate-800'
+                                  }`}
+                                >
+                                  {isLocked ? (
+                                    <>
+                                      <Check className="h-3 w-3" />
+                                      <span>Locked (View Plan)</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Lock className="h-3 w-3 text-emerald-300" />
+                                      <span>Lock In as Capstone Topic</span>
+                                    </>
+                                  )}
                                 </button>
                               </div>
-                              <p className="text-sm font-bold text-slate-900">
-                                {node.label}
-                              </p>
-                              {node.capstoneBlueprint && (
-                                <p className="mt-1 line-clamp-2 text-[11px] font-medium text-slate-500">
-                                  {node.capstoneBlueprint.title}
-                                </p>
-                              )}
                             </div>
                           </th>
                         );
@@ -250,18 +376,136 @@ export function ShortlistTray({
                   </thead>
 
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {/* 1. Domain Category */}
+                    {/* Interactive Team & Lab Fit Scoring Section */}
+                    <tr className="bg-slate-50/50">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Cpu className="h-3.5 w-3.5 text-blue-600" />
+                          Lab Readiness (Team Fit)
+                        </span>
+                      </td>
+                      {shortlistedNodes.map((node) => {
+                        const current = effectiveRatings.get(node.id)!.rating;
+                        return (
+                          <td key={node.id} className="px-3 py-3.5">
+                            <div className="flex flex-wrap gap-1">
+                              {LAB_READINESS_OPTIONS.map((opt) => {
+                                const selected = current.labReadiness === opt.value;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateFitRating(node.id, {
+                                        ...current,
+                                        labReadiness: opt.value as LabReadinessLevel,
+                                      })
+                                    }
+                                    className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
+                                      selected
+                                        ? 'bg-slate-900 text-white'
+                                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    {opt.shortLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+
+                    <tr className="bg-slate-50/50">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          <GraduationCap className="h-3.5 w-3.5 text-emerald-600" />
+                          Team Skill Alignment (1–5)
+                        </span>
+                      </td>
+                      {shortlistedNodes.map((node) => {
+                        const current = effectiveRatings.get(node.id)!.rating;
+                        return (
+                          <td key={node.id} className="px-3 py-3.5">
+                            <div className="flex items-center gap-1">
+                              {[1, 2, 3, 4, 5].map((val) => (
+                                <button
+                                  key={val}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateFitRating(node.id, {
+                                      ...current,
+                                      skillAlignment: val,
+                                    })
+                                  }
+                                  className={`h-6 w-6 rounded-md font-mono text-[11px] font-bold transition ${
+                                    current.skillAlignment === val
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {val}
+                                </button>
+                              ))}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+
+                    <tr className="bg-slate-50/50">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+                          Novelty / Open-Gap Signal (1–5)
+                        </span>
+                      </td>
+                      {shortlistedNodes.map((node) => {
+                        const current = effectiveRatings.get(node.id)!.rating;
+                        return (
+                          <td key={node.id} className="px-3 py-3.5">
+                            <div className="flex items-center gap-1">
+                              {[1, 2, 3, 4, 5].map((val) => (
+                                <button
+                                  key={val}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateFitRating(node.id, {
+                                      ...current,
+                                      noveltySignal: val,
+                                    })
+                                  }
+                                  className={`h-6 w-6 rounded-md font-mono text-[11px] font-bold transition ${
+                                    current.noveltySignal === val
+                                      ? 'bg-violet-600 text-white'
+                                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  {val}
+                                </button>
+                              ))}
+                            </div>
+                          </td>
+                        );
+                      })}
+                    </tr>
+
+                    {/* Core Attributes */}
                     <tr>
                       <td className="py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <Layers className="h-3.5 w-3.5 text-slate-400" />
-                          Domain Category
+                          Category &amp; Path
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => {
                         const theme = CATEGORY_THEMES[node.category];
+                        const domainPath = getAncestors(node.id)
+                          .map((a) => a.label)
+                          .join(' › ');
                         return (
-                          <td key={node.id} className="px-3 py-3.5 text-slate-800">
+                          <td key={node.id} className="px-3 py-3.5 text-slate-700">
                             <span
                               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${theme.badgeClass}`}
                             >
@@ -271,32 +515,38 @@ export function ShortlistTray({
                               />
                               {theme.label}
                             </span>
+                            <p className="mt-1 text-[11px] text-slate-500">
+                              {domainPath}
+                            </p>
                           </td>
                         );
                       })}
                     </tr>
 
-                    {/* 2. Hardware / Lab Requirements */}
                     <tr>
                       <td className="py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
-                          <Cpu className="h-3.5 w-3.5 text-slate-400" />
-                          Hardware / Lab Requirements
+                          <Gauge className="h-3.5 w-3.5 text-slate-400" />
+                          Difficulty &amp; Hardware Specs
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
                         <td key={node.id} className="px-3 py-3.5 leading-relaxed text-slate-700">
-                          {getComparisonMeta(node).hardwareRequirements}
+                          <span className="font-semibold text-slate-900">
+                            {node.capstoneBlueprint?.difficulty ?? '—'}
+                          </span>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {getComparisonMeta(node).hardwareRequirements}
+                          </p>
                         </td>
                       ))}
                     </tr>
 
-                    {/* 3. Core Tech Stack */}
                     <tr>
                       <td className="py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <Sparkles className="h-3.5 w-3.5 text-slate-400" />
-                          Core Tech Stack
+                          Recommended Tech Stack
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
@@ -315,12 +565,11 @@ export function ShortlistTray({
                       ))}
                     </tr>
 
-                    {/* 4. Theoretical Prerequisites */}
                     <tr>
                       <td className="py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
-                          Theoretical Prerequisites
+                          Prerequisites
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
@@ -339,22 +588,27 @@ export function ShortlistTray({
                       ))}
                     </tr>
 
-                    {/* 5. Difficulty */}
                     <tr>
                       <td className="py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
-                          <Gauge className="h-3.5 w-3.5 text-slate-400" />
-                          Difficulty
+                          <Target className="h-3.5 w-3.5 text-slate-400" />
+                          Target Evaluation Metrics
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
-                        <td key={node.id} className="px-3 py-3.5 font-semibold text-slate-900">
-                          {node.capstoneBlueprint?.difficulty ?? '—'}
+                        <td key={node.id} className="px-3 py-3.5">
+                          <ul className="space-y-1 text-[11px] text-slate-700">
+                            {node.capstoneBlueprint?.metrics.map((m) => (
+                              <li key={m} className="flex items-start gap-1.5">
+                                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald-500" />
+                                <span>{m}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </td>
                       ))}
                     </tr>
 
-                    {/* 6. Target Publication Venue */}
                     <tr>
                       <td className="py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
