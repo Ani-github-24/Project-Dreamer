@@ -25,6 +25,7 @@ import type { CSNode } from '@/types/taxonomy';
 import { getComparisonMeta } from '@/data/seedOntology';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
 import { buildCapstoneProposalMarkdown } from '@/lib/proposalMarkdown';
+import { formatPaperReference } from '@/lib/paperLinks';
 
 interface BlueprintDrawerProps {
   node: CSNode | null;
@@ -61,7 +62,8 @@ export function BlueprintDrawer({
 
   const handleCopyArxiv = async (arxivId: string) => {
     try {
-      await navigator.clipboard.writeText(`arXiv:${arxivId}`);
+      const formatted = formatPaperReference(arxivId);
+      await navigator.clipboard.writeText(formatted.copyText);
       setCopiedArxivId(arxivId);
       setTimeout(() => {
         setCopiedArxivId((prev) => (prev === arxivId ? null : prev));
@@ -402,14 +404,15 @@ export function BlueprintDrawer({
                 <div className="space-y-2.5">
                   {node.papers.map((paper) => {
                     const isCopied = copiedArxivId === paper.arxivId;
+                    const formatted = formatPaperReference(paper.arxivId);
                     return (
                       <div
                         key={paper.arxivId}
                         className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition hover:border-slate-300"
                       >
                         <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                            arXiv:{paper.arxivId}
+                          <span className="max-w-[260px] truncate rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                            {formatted.badgeText}
                           </span>
                           <span className="font-mono text-[11px] text-slate-400">
                             {paper.year}
@@ -440,12 +443,12 @@ export function BlueprintDrawer({
                           </button>
 
                           <a
-                            href={`https://arxiv.org/abs/${paper.arxivId}`}
+                            href={formatted.href}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 rounded-lg border border-blue-200/80 bg-blue-50/70 px-2.5 py-1 text-[11px] font-medium text-blue-700 transition hover:bg-blue-100"
                           >
-                            <span>Open arXiv</span>
+                            <span>{formatted.linkLabel}</span>
                             <ExternalLink className="h-3 w-3" />
                           </a>
                         </div>

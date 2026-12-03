@@ -18,6 +18,18 @@ import { NodeFocusBar } from '@/components/NodeFocusBar';
 import { BlueprintDrawer } from '@/components/BlueprintDrawer';
 import { ShortlistTray } from '@/components/ShortlistTray';
 import { SearchCommandBar } from '@/components/SearchCommandBar';
+import { EngineSettingsModal } from '@/components/EngineSettingsModal';
+import {
+  clearBrowserExpandedNodes,
+  DEFAULT_BYOK_SETTINGS,
+  loadBrowserExpandedNodes,
+  loadByokSettings,
+  mergeNodesById,
+  saveBrowserExpandedNodes,
+  saveByokSettings,
+  type ByokSettings,
+} from '@/lib/browserGraphStore';
+import { expandNodeInBrowser } from '@/lib/clientExpand';
 
 const SHORTLIST_STORAGE_KEY = 'cs-dreamer-shortlist-v1';
 const MAX_SHORTLIST_ITEMS = 3;
@@ -45,13 +57,16 @@ export function OrbitalCanvas({
   const [hoveredCategory, setHoveredCategory] = useState<NodeCategory | null>(null);
   const [focusedSatelliteIndex, setFocusedSatelliteIndex] = useState<number | null>(null);
 
-  // Phase 2 & 3 state
+  // Phase 2 & 3 + Static Pages Option 1 state
   const [inspectedNodeId, setInspectedNodeId] = useState<string | null>(null);
   const [expandingNodeId, setExpandingNodeId] = useState<string | null>(null);
   const [expandError, setExpandError] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [shortlistIds, setShortlistIds] = useState<string[]>([]);
   const [hasHydratedShortlist, setHasHydratedShortlist] = useState(false);
+  const [hasServerApi, setHasServerApi] = useState(false);
+  const [byokSettings, setByokSettings] =
+    useState<ByokSettings>(DEFAULT_BYOK_SETTINGS);
 
   // Reactive graph indexes built from current nodesList (seed + DB-cached AI expansions)
   const nodesById = useMemo(
@@ -99,10 +114,17 @@ export function OrbitalCanvas({
     [nodesById]
   );
 
-  // Hydrate any DB-cached AI-expanded nodes when running on full-stack server
+  // Hydrate browser IndexedDB cache, BYOK settings, and (if full-stack) SQLite /api/nodes
   useEffect(() => {
     let cancelled = false;
-    async function syncCachedGraph() {
+    setByokSettings(loadByokSettings());
+
+    async function hydrateGraph() {
+      const browserNodes = await loadBrowserExpandedNodes();
+      if (!cancelled && browserNodes.length > 0) {
+        setNodesList((prev) => mergeNodesById(prev, browserNodes));
+      }
+
       try {
         const res = await fetch('/api/nodes', { cache: 'no-store' });
         if (!res.ok) return;
@@ -110,13 +132,15 @@ export function OrbitalCanvas({
         if (!contentType.includes('application/json')) return;
         const data = (await res.json()) as { nodes?: CSNode[] };
         if (!cancelled && Array.isArray(data.nodes) && data.nodes.length > 0) {
-          setNodesList(data.nodes);
+          setHasServerApi(true);
+          setNodesList((prev) => mergeNodesById(data.nodes!, prev));
         }
       } catch {
-        // Static export mode (e.g. GitHub Pages): keep seeded ontology
+        // Static export mode (GitHub Pages): browser cache + OpenAlex engine active
       }
     }
-    void syncCachedGraph();
+
+    void hydrateGraph();
     return () => {
       cancelled = true;
     };
@@ -202,7 +226,8 @@ export function OrbitalCanvas({
     [childrenNodes, stageSize]
   );
 
-  // Call /api/expand to fetch arXiv papers + synthesize & cache children in SQLite
+  // Dual-mode recursive expansion: full-stack /api/expand when available (without BYOK override),
+  // or pure browser OpenAlex/CrossRef + BYOK LLM + IndexedDB cache on GitHub Pages.
   const expandNodeRecursively = useCallback(
     async (nodeId: string) => {
       if (expandingRef.current === nodeId) return;
@@ -214,48 +239,59 @@ export function OrbitalCanvas({
         return;
       }
 
+      const targetNode = getLiveNode(nodeId);
+      if (!targetNode) return;
+
       setExpandError(null);
       expandingRef.current = nodeId;
       setExpandingNodeId(nodeId);
       setActiveNodeId(nodeId);
       setEntryOffset({ x: 0, y: 0 });
 
+      const mergeExpansion = (parent: CSNode, children: CSNode[]) => {
+        setNodesList((prev) => mergeNodesById(prev, [parent, ...children]));
+      };
+
       try {
-        const res = await fetch('/api/expand', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nodeId }),
-        });
+        const useClientEngine =
+          !hasServerApi || Boolean(byokSettings.apiKey.trim());
 
-        if (res.status === 404 || res.status === 405) {
-          throw new Error(
-            'Static GitHub Pages mode: run locally with `npm run dev` for live arXiv + LLM expansion.'
-          );
-        }
+        if (!useClientEngine) {
+          const res = await fetch('/api/expand', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nodeId }),
+          });
 
-        const payload = (await res.json()) as {
-          error?: string;
-          parent?: CSNode;
-          children?: CSNode[];
-        };
+          if (res.status !== 404 && res.status !== 405) {
+            const payload = (await res.json()) as {
+              error?: string;
+              parent?: CSNode;
+              children?: CSNode[];
+            };
 
-        if (!res.ok || !payload.parent || !payload.children) {
-          throw new Error(payload.error || `Failed with HTTP ${res.status}`);
-        }
+            if (!res.ok || !payload.parent || !payload.children) {
+              throw new Error(payload.error || `Failed with HTTP ${res.status}`);
+            }
 
-        setNodesList((prev) => {
-          const map = new Map(prev.map((n) => [n.id, n]));
-          map.set(payload.parent!.id, payload.parent!);
-          for (const child of payload.children!) {
-            map.set(child.id, child);
+            mergeExpansion(payload.parent, payload.children);
+            return;
           }
-          return Array.from(map.values());
+        }
+
+        const clientResult = await expandNodeInBrowser({
+          targetNode,
+          ancestors: getLiveAncestors(targetNode.id),
+          existingIds: new Set(nodesById.keys()),
+          byok: byokSettings,
         });
+
+        mergeExpansion(clientResult.parent, clientResult.children);
       } catch (err) {
         setExpandError(
           err instanceof Error
             ? err.message
-            : 'Unable to expand node via /api/expand.'
+            : 'Unable to synthesize sub-components.'
         );
       } finally {
         if (expandingRef.current === nodeId) {
@@ -264,7 +300,14 @@ export function OrbitalCanvas({
         setExpandingNodeId((prev) => (prev === nodeId ? null : prev));
       }
     },
-    [getLiveChildren]
+    [
+      byokSettings,
+      getLiveAncestors,
+      getLiveChildren,
+      getLiveNode,
+      hasServerApi,
+      nodesById,
+    ]
   );
 
   const navigateToNode = useCallback(
@@ -441,9 +484,30 @@ export function OrbitalCanvas({
     [previewNode.id, getLiveChildren]
   );
 
+  const handleSaveByokSettings = useCallback((next: ByokSettings) => {
+    setByokSettings(next);
+    saveByokSettings(next);
+  }, []);
+
+  const handleImportNodes = useCallback(async (imported: CSNode[]) => {
+    await saveBrowserExpandedNodes(imported);
+    setNodesList((prev) => mergeNodesById(prev, imported));
+  }, []);
+
+  const handleClearBrowserCache = useCallback(async () => {
+    await clearBrowserExpandedNodes();
+    setNodesList(safeInitialNodes);
+    setActiveNodeId(ROOT_NODE_ID);
+    setInspectedNodeId(null);
+  }, [safeInitialNodes]);
+
   const isPreviewingSatellite = previewNode.id !== activeNode.id;
   const isDrawerOpen = Boolean(inspectedNode?.capstoneBlueprint);
   const isCenterExpanding = expandingNodeId === activeNode.id;
+  const aiNodeCount = useMemo(
+    () => nodesList.filter((n) => n.isAiGenerated).length,
+    [nodesList]
+  );
 
   return (
     <div className="dreamer-dot-grid relative flex h-screen w-screen overflow-hidden">
@@ -459,14 +523,25 @@ export function OrbitalCanvas({
           onStepUp={handleStepUp}
           onResetRoot={handleResetRoot}
           rightSlot={
-            <SearchCommandBar
-              nodes={nodesList}
-              getAncestors={getLiveAncestors}
-              isOpen={isSearchOpen}
-              onOpen={() => setIsSearchOpen(true)}
-              onClose={() => setIsSearchOpen(false)}
-              onSelectNode={(node) => navigateToNode(node.id)}
-            />
+            <div className="flex items-center gap-1.5">
+              <EngineSettingsModal
+                settings={byokSettings}
+                hasServerApi={hasServerApi}
+                aiNodeCount={aiNodeCount}
+                allNodes={nodesList}
+                onSaveSettings={handleSaveByokSettings}
+                onImportNodes={handleImportNodes}
+                onClearBrowserCache={handleClearBrowserCache}
+              />
+              <SearchCommandBar
+                nodes={nodesList}
+                getAncestors={getLiveAncestors}
+                isOpen={isSearchOpen}
+                onOpen={() => setIsSearchOpen(true)}
+                onClose={() => setIsSearchOpen(false)}
+                onSelectNode={(node) => navigateToNode(node.id)}
+              />
+            </div>
           }
         />
 

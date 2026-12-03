@@ -24,8 +24,9 @@ try {
   // Static export (`output: 'export'`) cannot include Next.js Route Handlers.
   movedApi = moveDirSafe(apiDir, backupApiDir);
 
-  if (fs.existsSync(nextCacheDir)) {
-    fs.rmSync(nextCacheDir, { recursive: true, force: true });
+  const nextTypesDir = path.join(nextCacheDir, 'types');
+  if (fs.existsSync(nextTypesDir)) {
+    fs.rmSync(nextTypesDir, { recursive: true, force: true });
   }
 
   const env = {
@@ -35,8 +36,8 @@ try {
       process.env.GITHUB_PAGES_BASE_PATH ?? '/Project-Dreamer',
   };
 
-  const npxBin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const result = spawnSync(npxBin, ['next', 'build'], {
+  const nextBin = path.join(rootDir, 'node_modules', 'next', 'dist', 'bin', 'next');
+  const result = spawnSync(process.execPath, [nextBin, 'build'], {
     cwd: rootDir,
     env,
     stdio: 'inherit',

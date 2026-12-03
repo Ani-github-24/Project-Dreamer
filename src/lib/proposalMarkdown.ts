@@ -1,6 +1,7 @@
 import type { CSNode } from '@/types/taxonomy';
 import { getComparisonMeta } from '@/data/seedOntology';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
+import { formatPaperReference } from '@/lib/paperLinks';
 
 /**
  * Generates a structured 1-page university capstone proposal Markdown document
@@ -85,8 +86,9 @@ export function buildCapstoneProposalMarkdown(
   if (papers.length > 0) {
     for (const paper of papers) {
       const yearLabel = Number.isFinite(paper.year) ? paper.year : 'Preprint';
+      const formatted = formatPaperReference(paper.arxivId);
       lines.push(
-        `- **${paper.title}** (${yearLabel}) — [arXiv:${paper.arxivId}](https://arxiv.org/abs/${paper.arxivId})`
+        `- **${paper.title}** (${yearLabel}) — [${formatted.badgeText}](${formatted.href})`
       );
     }
   } else {
