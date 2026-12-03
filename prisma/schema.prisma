@@ -1,0 +1,28 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model CSNode {
+  id            String   @id
+  parentId      String?
+  parent        CSNode?  @relation("NodeHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children      CSNode[] @relation("NodeHierarchy")
+  label         String
+  category      String
+  depth         Int
+  hasChildren   Boolean  @default(false)
+  summary       String
+  blueprintJson String?
+  papersJson    String?
+  isAiGenerated Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([parentId])
+  @@index([depth])
+}

@@ -1,0 +1,467 @@
+'use client';
+
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Bookmark,
+  BookmarkCheck,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Copy,
+  Cpu,
+  Download,
+  ExternalLink,
+  FlaskConical,
+  Gauge,
+  GraduationCap,
+  Loader2,
+  Sparkles,
+  Target,
+  Waypoints,
+  X,
+} from 'lucide-react';
+import type { CSNode } from '@/types/taxonomy';
+import { getComparisonMeta } from '@/data/seedOntology';
+import { CATEGORY_THEMES } from '@/lib/categoryStyles';
+import { buildCapstoneProposalMarkdown } from '@/lib/proposalMarkdown';
+
+interface BlueprintDrawerProps {
+  node: CSNode | null;
+  ancestors: CSNode[];
+  isBookmarked: boolean;
+  isShortlistFull: boolean;
+  isExpanding: boolean;
+  onClose: () => void;
+  onToggleBookmark: (nodeId: string) => void;
+  onNavigateToNode: (nodeId: string) => void;
+  onExpandNode: (nodeId: string) => void;
+}
+
+const DIFFICULTY_STYLES: Record<string, string> = {
+  Moderate: 'bg-sky-50 text-sky-700 border-sky-200',
+  High: 'bg-amber-50 text-amber-800 border-amber-200',
+  'Research-Grade': 'bg-violet-50 text-violet-800 border-violet-200',
+};
+
+export function BlueprintDrawer({
+  node,
+  ancestors,
+  isBookmarked,
+  isShortlistFull,
+  isExpanding,
+  onClose,
+  onToggleBookmark,
+  onNavigateToNode,
+  onExpandNode,
+}: BlueprintDrawerProps) {
+  const [copiedArxivId, setCopiedArxivId] = useState<string | null>(null);
+  const [exportedFlag, setExportedFlag] = useState(false);
+  const [copiedMdFlag, setCopiedMdFlag] = useState(false);
+
+  const handleCopyArxiv = async (arxivId: string) => {
+    try {
+      await navigator.clipboard.writeText(`arXiv:${arxivId}`);
+      setCopiedArxivId(arxivId);
+      setTimeout(() => {
+        setCopiedArxivId((prev) => (prev === arxivId ? null : prev));
+      }, 1800);
+    } catch {
+      // Clipboard fallback ignored silently if permissions restrict
+    }
+  };
+
+  const handleExportMarkdown = () => {
+    if (!node) return;
+    const markdown = buildCapstoneProposalMarkdown(node, ancestors);
+    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${node.id}-capstone-proposal.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+
+    setExportedFlag(true);
+    setTimeout(() => setExportedFlag(false), 2000);
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (!node) return;
+    try {
+      const markdown = buildCapstoneProposalMarkdown(node, ancestors);
+      await navigator.clipboard.writeText(markdown);
+      setCopiedMdFlag(true);
+      setTimeout(() => setCopiedMdFlag(false), 2000);
+    } catch {
+      // Clipboard fallback ignored silently
+    }
+  };
+
+  const blueprint = node?.capstoneBlueprint;
+  const theme = node ? CATEGORY_THEMES[node.category] : null;
+  const meta = node ? getComparisonMeta(node) : null;
+  const bookmarkBlocked = !isBookmarked && isShortlistFull;
+
+  return (
+    <AnimatePresence>
+      {node && blueprint && theme && (
+        <motion.aside
+          key={`drawer-${node.id}`}
+          initial={{ x: '100%', opacity: 0.7 }}
+          animate={{ x: 0, opacity: 1 }}
+          exit={{ x: '100%', opacity: 0.7 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 32 }}
+          aria-label="Research Capstone Blueprint Drawer"
+          className="fixed top-0 right-0 z-40 flex h-full w-full max-w-[480px] flex-col border-l border-slate-200/90 bg-white/95 shadow-[-20px_0_60px_-20px_rgba(15,23,42,0.18)] backdrop-blur-xl"
+        >
+          {/* 1. Header: Category Badge, AI Badge, Breadcrumb Path, Bookmark Toggle */}
+          <div className="border-b border-slate-200/80 px-6 pt-5 pb-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase ${theme.badgeClass}`}
+                >
+                  <span
+                    style={{
+                      background: theme.dotBackground,
+                      boxShadow: theme.dotGlow,
+                    }}
+                    className="h-1.5 w-1.5 rounded-full"
+                  />
+                  {theme.label}
+                </span>
+
+                {node.isAiGenerated && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-cyan-200 bg-gradient-to-r from-cyan-50 to-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
+                    <Sparkles className="h-2.5 w-2.5 text-teal-600" />
+                    AI + arXiv Synthesized
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onToggleBookmark(node.id)}
+                  disabled={bookmarkBlocked}
+                  title={
+                    bookmarkBlocked
+                      ? 'Shortlist full (3/3). Remove an item in the bottom-left tray first.'
+                      : isBookmarked
+                        ? 'Remove from 3-slot Shortlist'
+                        : 'Bookmark to Shortlist'
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                    isBookmarked
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : bookmarkBlocked
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                        : 'border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950'
+                  }`}
+                >
+                  {isBookmarked ? (
+                    <>
+                      <BookmarkCheck className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>Bookmarked</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bookmark className="h-3.5 w-3.5" />
+                      <span>
+                        {bookmarkBlocked ? 'Full (3/3)' : 'Bookmark'}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Blueprint Drawer"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Breadcrumb Path */}
+            <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+              {ancestors.map((crumb, idx) => (
+                <span key={crumb.id} className="inline-flex items-center gap-1">
+                  {idx > 0 && <ChevronRight className="h-3 w-3 text-slate-300" />}
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToNode(crumb.id)}
+                    className={`rounded px-1 py-0.5 transition ${
+                      crumb.id === node.id
+                        ? 'font-semibold text-slate-900'
+                        : 'hover:bg-slate-100 hover:text-slate-800'
+                    }`}
+                  >
+                    {crumb.label}
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            {/* Phase 3 Action Bar: Recursive Expansion + Markdown Proposal Export */}
+            <div className="mt-3.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onExpandNode(node.id)}
+                disabled={isExpanding}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-wait disabled:opacity-75"
+              >
+                {isExpanding ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
+                    <span>Synthesizing &amp; Indexing arXiv...</span>
+                  </>
+                ) : (
+                  <>
+                    <Waypoints className="h-3.5 w-3.5 text-emerald-300" />
+                    <span>
+                      {node.hasChildren
+                        ? 'Focus Expanded Sub-Domains'
+                        : 'Explore Deeper Sub-Components / Bottlenecks'}
+                    </span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportMarkdown}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950"
+              >
+                {exportedFlag ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span className="text-emerald-700">Exported .md</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5 text-slate-500" />
+                    <span>Export Capstone Proposal (Markdown)</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyMarkdown()}
+                title="Copy Markdown proposal to clipboard"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-600 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950"
+              >
+                {copiedMdFlag ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span className="text-emerald-700">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5 text-slate-500" />
+                    <span>Copy .md</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Scrollable Blueprint Body */}
+          <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+            {/* 2. 2-Year Capstone Thesis Title & Core Bottleneck */}
+            <section>
+              <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                <FlaskConical className="h-3.5 w-3.5 text-emerald-600" />
+                <span>2-Year Capstone Thesis</span>
+              </div>
+              <h2 className="text-lg font-bold leading-snug tracking-tight text-slate-950">
+                {blueprint.title}
+              </h2>
+
+              <div className="mt-3 rounded-2xl border border-slate-200/90 bg-slate-50/85 p-3.5">
+                <p className="mb-1 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                  Core Bottleneck &amp; Failure Mode
+                </p>
+                <p className="text-[13px] leading-relaxed text-slate-700">
+                  {blueprint.problemStatement}
+                </p>
+              </div>
+            </section>
+
+            {/* 3. Execution Specs Grid */}
+            <section className="space-y-4">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                <Cpu className="h-3.5 w-3.5 text-blue-600" />
+                <span>Execution Specs</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                    <Gauge className="h-3.5 w-3.5" />
+                    <span>Difficulty</span>
+                  </div>
+                  <span
+                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                      DIFFICULTY_STYLES[blueprint.difficulty] ??
+                      'border-slate-200 bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {blueprint.difficulty}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3">
+                  <div className="mb-1 text-[11px] font-medium text-slate-500">
+                    Target Venue
+                  </div>
+                  <p className="text-xs font-semibold text-slate-900">
+                    {meta?.targetVenue}
+                  </p>
+                </div>
+              </div>
+
+              {meta && (
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3">
+                  <div className="mb-1 text-[11px] font-medium text-slate-500">
+                    Hardware / Lab Requirements
+                  </div>
+                  <p className="text-xs font-medium text-slate-800">
+                    {meta.hardwareRequirements}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  <span>Prerequisite Math &amp; Theory</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {blueprint.prerequisites.map((prereq) => (
+                    <span
+                      key={prereq}
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700"
+                    >
+                      {prereq}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-2 text-[11px] font-medium text-slate-500">
+                  Recommended Tech Stack
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {blueprint.techStack.map((tech) => (
+                    <span
+                      key={tech}
+                      className="rounded-lg border border-blue-200/80 bg-blue-50/70 px-2.5 py-1 font-mono text-[11px] font-medium text-blue-800"
+                    >
+                      {tech}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* 4. Evaluation & Benchmarking Metrics */}
+            <section>
+              <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                <Target className="h-3.5 w-3.5 text-amber-600" />
+                <span>Evaluation &amp; Benchmarking Metrics</span>
+              </div>
+              <ul className="space-y-2">
+                {blueprint.metrics.map((metric) => (
+                  <li
+                    key={metric}
+                    className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-slate-700"
+                  >
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+                    <span>{metric}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* 5. Seminal & Recent Literature */}
+            <section>
+              <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                <BookOpen className="h-3.5 w-3.5 text-violet-600" />
+                <span>Seminal &amp; Recent Literature</span>
+              </div>
+
+              {node.papers && node.papers.length > 0 ? (
+                <div className="space-y-2.5">
+                  {node.papers.map((paper) => {
+                    const isCopied = copiedArxivId === paper.arxivId;
+                    return (
+                      <div
+                        key={paper.arxivId}
+                        className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs transition hover:border-slate-300"
+                      >
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                            arXiv:{paper.arxivId}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {paper.year}
+                          </span>
+                        </div>
+
+                        <p className="text-xs font-medium leading-snug text-slate-800">
+                          {paper.title}
+                        </p>
+
+                        <div className="mt-2.5 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyArxiv(paper.arxivId)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-600" />
+                                <span className="text-emerald-700">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                <span>Copy ID</span>
+                              </>
+                            )}
+                          </button>
+
+                          <a
+                            href={`https://arxiv.org/abs/${paper.arxivId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200/80 bg-blue-50/70 px-2.5 py-1 text-[11px] font-medium text-blue-700 transition hover:bg-blue-100"
+                          >
+                            <span>Open arXiv</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed border-slate-200 px-3.5 py-3 text-xs text-slate-500">
+                  No arXiv preprints indexed for this node yet.
+                </p>
+              )}
+            </section>
+          </div>
+        </motion.aside>
+      )}
+    </AnimatePresence>
+  );
+}
