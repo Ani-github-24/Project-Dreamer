@@ -99,6 +99,29 @@ export function OrbitalCanvas({
     [nodesById]
   );
 
+  // Hydrate any DB-cached AI-expanded nodes when running on full-stack server
+  useEffect(() => {
+    let cancelled = false;
+    async function syncCachedGraph() {
+      try {
+        const res = await fetch('/api/nodes', { cache: 'no-store' });
+        if (!res.ok) return;
+        const contentType = res.headers.get('content-type') ?? '';
+        if (!contentType.includes('application/json')) return;
+        const data = (await res.json()) as { nodes?: CSNode[] };
+        if (!cancelled && Array.isArray(data.nodes) && data.nodes.length > 0) {
+          setNodesList(data.nodes);
+        }
+      } catch {
+        // Static export mode (e.g. GitHub Pages): keep seeded ontology
+      }
+    }
+    void syncCachedGraph();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Hydrate persisted shortlist from localStorage once on mount
   useEffect(() => {
     try {
@@ -106,12 +129,8 @@ export function OrbitalCanvas({
       if (raw) {
         const parsed: unknown = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          const initialIdMap = new Map(
-            safeInitialNodes.map((node) => [node.id, node])
-          );
           const validIds = parsed
             .filter((id): id is string => typeof id === 'string')
-            .filter((id) => Boolean(initialIdMap.get(id)?.capstoneBlueprint))
             .slice(0, MAX_SHORTLIST_ITEMS);
           setShortlistIds(validIds);
         }
@@ -121,7 +140,6 @@ export function OrbitalCanvas({
     } finally {
       setHasHydratedShortlist(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -208,6 +226,12 @@ export function OrbitalCanvas({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ nodeId }),
         });
+
+        if (res.status === 404 || res.status === 405) {
+          throw new Error(
+            'Static GitHub Pages mode: run locally with `npm run dev` for live arXiv + LLM expansion.'
+          );
+        }
 
         const payload = (await res.json()) as {
           error?: string;
