@@ -19,6 +19,7 @@ import {
   Lock,
   Sparkles,
   Target,
+  TrendingUp,
   Waypoints,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import { getComparisonMeta } from '@/data/seedOntology';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
 import { buildCapstoneProposalMarkdown } from '@/lib/proposalMarkdown';
 import { formatPaperReference } from '@/lib/paperLinks';
+import { computeNoveltyProfile, type NoveltyTier } from '@/lib/noveltyScore';
 
 interface BlueprintDrawerProps {
   node: CSNode | null;
@@ -46,6 +48,13 @@ const DIFFICULTY_STYLES: Record<string, string> = {
   Moderate: 'bg-sky-50 text-sky-700 border-sky-200',
   High: 'bg-amber-50 text-amber-800 border-amber-200',
   'Research-Grade': 'bg-violet-50 text-violet-800 border-violet-200',
+};
+
+const NOVELTY_TIER_STYLES: Record<NoveltyTier, string> = {
+  'Emerging Frontier': 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  'Active Growth': 'bg-blue-50 text-blue-800 border-blue-200',
+  'Mature / Crowded': 'bg-amber-50 text-amber-800 border-amber-200',
+  'Unverified / Sparse Corpus': 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
 export function BlueprintDrawer({
@@ -110,6 +119,7 @@ export function BlueprintDrawer({
   const blueprint = node?.capstoneBlueprint;
   const theme = node ? CATEGORY_THEMES[node.category] : null;
   const meta = node ? getComparisonMeta(node) : null;
+  const novelty = node ? computeNoveltyProfile(node) : null;
   const bookmarkBlocked = !isBookmarked && isShortlistFull;
 
   return (
@@ -316,6 +326,71 @@ export function BlueprintDrawer({
                   {blueprint.problemStatement}
                 </p>
               </div>
+
+              {/* Frontier Novelty & Publication Velocity Sparkline */}
+              {novelty && (
+                <div className="mt-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                      <TrendingUp className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>Frontier Novelty &amp; Velocity</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${NOVELTY_TIER_STYLES[novelty.tier]}`}
+                      >
+                        {novelty.tier}
+                      </span>
+                      <span className="rounded-full bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                        {novelty.score}/100
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Velocity Distribution Bar / Sparkline */}
+                  <div className="grid grid-cols-4 gap-2 pt-1">
+                    {novelty.yearBuckets.map((bucket) => {
+                      const maxBucket = Math.max(
+                        1,
+                        ...novelty.yearBuckets.map((b) => b.count)
+                      );
+                      const heightPct =
+                        bucket.count > 0
+                          ? Math.max(22, Math.round((bucket.count / maxBucket) * 100))
+                          : 8;
+                      return (
+                        <div
+                          key={bucket.label}
+                          className="flex flex-col items-center gap-1 rounded-xl bg-slate-50 px-2 py-1.5"
+                        >
+                          <div className="flex h-7 w-full items-end justify-center">
+                            <div
+                              style={{ height: `${heightPct}%` }}
+                              className={`w-full rounded-sm transition-all ${
+                                bucket.count > 0
+                                  ? 'bg-gradient-to-t from-cyan-500 to-emerald-500'
+                                  : 'bg-slate-200'
+                              }`}
+                            />
+                          </div>
+                          <span className="font-mono text-[9px] font-semibold text-slate-500">
+                            {bucket.label} ({bucket.count})
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                    <span className="font-semibold text-slate-700">
+                      {novelty.signalBasis === 'corpus-derived'
+                        ? 'Corpus-Derived:'
+                        : 'Structural Estimate:'}
+                    </span>{' '}
+                    {novelty.rationale}
+                  </p>
+                </div>
+              )}
             </section>
 
             {/* 3. Execution Specs Grid */}

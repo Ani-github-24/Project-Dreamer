@@ -1,15 +1,16 @@
 import type { GroundedPaperInput } from '@/lib/expansionCore';
+import { PaperReferenceSchema } from '@/lib/schemas';
 
 interface OpenAlexWork {
-  id?: string;
-  title?: string;
-  publication_year?: number;
+  id?: unknown;
+  title?: unknown;
+  publication_year?: unknown;
   ids?: {
-    arxiv?: string;
-    doi?: string;
-    openalex?: string;
+    arxiv?: unknown;
+    doi?: unknown;
+    openalex?: unknown;
   };
-  abstract_inverted_index?: Record<string, number[]>;
+  abstract_inverted_index?: unknown;
 }
 
 interface OpenAlexResponse {
@@ -17,11 +18,11 @@ interface OpenAlexResponse {
 }
 
 interface CrossRefWork {
-  DOI?: string;
-  title?: string[];
-  abstract?: string;
+  DOI?: unknown;
+  title?: unknown;
+  abstract?: unknown;
   published?: {
-    'date-parts'?: number[][];
+    'date-parts'?: unknown;
   };
 }
 
@@ -33,36 +34,93 @@ interface CrossRefResponse {
 
 const CLIENT_PAPER_TIMEOUT_MS = 6000;
 
-function reconstructAbstract(
-  invertedIndex?: Record<string, number[]>
-): string {
-  if (!invertedIndex) return '';
+function stripHtmlAndWhitespace(input: string): string {
+  return input
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function clampPaperYear(rawYear: unknown): number {
+  const fallback = new Date().getFullYear();
+  const parsed =
+    typeof rawYear === 'number'
+      ? Math.trunc(rawYear)
+      : typeof rawYear === 'string'
+        ? Number.parseInt(rawYear, 10)
+        : NaN;
+
+  if (!Number.isFinite(parsed) || parsed < 1990 || parsed > 2100) {
+    return Math.min(2100, Math.max(1990, fallback));
+  }
+  return parsed;
+}
+
+function reconstructAbstract(rawIndex: unknown): string {
+  if (!rawIndex || typeof rawIndex !== 'object' || Array.isArray(rawIndex)) {
+    return '';
+  }
+
   const tokens: [number, string][] = [];
-  for (const [word, positions] of Object.entries(invertedIndex)) {
+  for (const [word, positions] of Object.entries(
+    rawIndex as Record<string, unknown>
+  )) {
+    if (!word || !Array.isArray(positions)) continue;
     for (const pos of positions) {
-      tokens.push([pos, word]);
+      if (typeof pos === 'number' && Number.isFinite(pos) && pos >= 0) {
+        tokens.push([pos, word]);
+      }
     }
   }
+
+  if (tokens.length === 0) return '';
   tokens.sort((a, b) => a[0] - b[0]);
-  const text = tokens.map(([, word]) => word).join(' ').trim();
+  const text = tokens.map(([, word]) => word).join(' ').replace(/\s+/g, ' ').trim();
   return text.length > 360 ? `${text.slice(0, 357)}...` : text;
 }
 
-function extractOpenAlexPaperId(work: OpenAlexWork): string {
-  const arxivUrl = work.ids?.arxiv;
-  if (arxivUrl) {
-    const match = arxivUrl.match(/arxiv\.org\/abs\/([^?#\s]+?)(?:v\d+)?$/i);
-    if (match?.[1]) return match[1];
+function extractOpenAlexPaperId(work: OpenAlexWork): string | null {
+  const arxivRaw = typeof work.ids?.arxiv === 'string' ? work.ids.arxiv.trim() : '';
+  if (arxivRaw) {
+    const absMatch = arxivRaw.match(/arxiv\.org\/abs\/([^?#\s]+?)(?:v\d+)?$/i);
+    if (absMatch?.[1]) return absMatch[1];
+    const bareMatch = arxivRaw.replace(/^arXiv:/i, '').trim();
+    if (bareMatch.length >= 4) return bareMatch;
   }
 
-  const doiUrl = work.ids?.doi;
-  if (doiUrl) {
-    return `doi:${doiUrl.replace(/^https?:\/\/doi\.org\//i, '').trim()}`;
+  const doiRaw = typeof work.ids?.doi === 'string' ? work.ids.doi.trim() : '';
+  if (doiRaw) {
+    const cleanDoi = doiRaw.replace(/^https?:\/\/doi\.org\//i, '').trim();
+    if (cleanDoi.length >= 3) return `doi:${cleanDoi}`;
   }
 
-  const oaUrl = work.ids?.openalex ?? work.id ?? '';
-  const oaId = oaUrl.split('/').pop() ?? 'W0';
-  return `oa:${oaId}`;
+  const oaRaw =
+    typeof work.ids?.openalex === 'string'
+      ? work.ids.openalex
+      : typeof work.id === 'string'
+        ? work.id
+        : '';
+  const oaId = oaRaw.split('/').pop()?.trim() ?? '';
+  if (oaId.length >= 2) return `oa:${oaId}`;
+
+  return null;
+}
+
+function validatePaperCandidate(
+  candidate: GroundedPaperInput
+): GroundedPaperInput | null {
+  const parsed = PaperReferenceSchema.safeParse({
+    title: candidate.title,
+    arxivId: candidate.arxivId,
+    year: candidate.year,
+  });
+  if (!parsed.success) return null;
+  return {
+    title: parsed.data.title,
+    arxivId: parsed.data.arxivId,
+    year: parsed.data.year,
+    abstractSnippet: candidate.abstractSnippet,
+  };
 }
 
 async function queryOpenAlex(
@@ -92,17 +150,21 @@ async function queryOpenAlex(
     }
 
     const data = (await res.json()) as OpenAlexResponse;
-    const works = data.results ?? [];
+    const works = Array.isArray(data.results) ? data.results : [];
 
     return works
       .map((work): GroundedPaperInput | null => {
-        if (!work.title) return null;
-        return {
-          title: work.title.replace(/\s+/g, ' ').trim(),
-          arxivId: extractOpenAlexPaperId(work),
-          year: work.publication_year ?? new Date().getFullYear(),
+        if (typeof work.title !== 'string') return null;
+        const title = stripHtmlAndWhitespace(work.title);
+        const paperId = extractOpenAlexPaperId(work);
+        if (!title || !paperId) return null;
+
+        return validatePaperCandidate({
+          title,
+          arxivId: paperId,
+          year: clampPaperYear(work.publication_year),
           abstractSnippet: reconstructAbstract(work.abstract_inverted_index),
-        };
+        });
       })
       .filter((item): item is GroundedPaperInput => item !== null);
   } finally {
@@ -133,28 +195,36 @@ async function queryCrossRef(
     }
 
     const data = (await res.json()) as CrossRefResponse;
-    const items = data.message?.items ?? [];
+    const items = Array.isArray(data.message?.items) ? data.message!.items! : [];
 
     return items
       .map((item): GroundedPaperInput | null => {
-        const rawTitle = item.title?.[0];
-        if (!rawTitle || !item.DOI) return null;
-        const year =
-          item.published?.['date-parts']?.[0]?.[0] ?? new Date().getFullYear();
-        const cleanAbstract = (item.abstract ?? '')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
+        const rawTitle = Array.isArray(item.title) ? item.title[0] : undefined;
+        if (typeof rawTitle !== 'string' || typeof item.DOI !== 'string') {
+          return null;
+        }
+        const title = stripHtmlAndWhitespace(rawTitle);
+        const doi = item.DOI.trim();
+        if (!title || doi.length < 3) return null;
 
-        return {
-          title: rawTitle.replace(/\s+/g, ' ').trim(),
-          arxivId: `doi:${item.DOI.trim()}`,
-          year,
+        const dateParts = Array.isArray(item.published?.['date-parts'])
+          ? item.published!['date-parts']
+          : undefined;
+        const rawYear = Array.isArray(dateParts?.[0]) ? dateParts[0][0] : undefined;
+        const cleanAbstract =
+          typeof item.abstract === 'string'
+            ? stripHtmlAndWhitespace(item.abstract)
+            : '';
+
+        return validatePaperCandidate({
+          title,
+          arxivId: `doi:${doi}`,
+          year: clampPaperYear(rawYear),
           abstractSnippet:
             cleanAbstract.length > 360
               ? `${cleanAbstract.slice(0, 357)}...`
               : cleanAbstract,
-        };
+        });
       })
       .filter((item): item is GroundedPaperInput => item !== null);
   } finally {

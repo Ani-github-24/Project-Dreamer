@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   Award,
   BookmarkCheck,
   CalendarRange,
@@ -27,10 +28,12 @@ import {
   LAB_READINESS_OPTIONS,
   type CandidateFitRating,
   type LabReadinessLevel,
+  type LockedCapstoneState,
 } from '@/lib/capstonePlanner';
 
 interface ShortlistTrayProps {
   shortlistedNodes: CSNode[];
+  lockedState: LockedCapstoneState | null;
   lockedCapstoneNode: CSNode | null;
   fitRatings: Record<string, CandidateFitRating>;
   getAncestors: (nodeId: string) => CSNode[];
@@ -46,6 +49,7 @@ const MAX_SLOTS = 3;
 
 export function ShortlistTray({
   shortlistedNodes,
+  lockedState,
   lockedCapstoneNode,
   fitRatings,
   getAncestors,
@@ -140,8 +144,8 @@ export function ShortlistTray({
           </div>
         </div>
 
-        {/* Locked-In Capstone Status Pill (if user locked a topic) */}
-        {lockedCapstoneNode && (
+        {/* Locked-In Capstone Status Pill (handles both resolved and orphan locks) */}
+        {lockedCapstoneNode ? (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/85 px-2.5 py-1.5">
             <div className="flex min-w-0 items-center gap-1.5">
               <Lock className="h-3 w-3 shrink-0 text-emerald-700" />
@@ -158,7 +162,23 @@ export function ShortlistTray({
               <span>4-Sem Plan</span>
             </button>
           </div>
-        )}
+        ) : lockedState ? (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <AlertTriangle className="h-3 w-3 shrink-0 text-amber-700" />
+              <span className="truncate text-[11px] font-semibold text-amber-900">
+                Locked node missing: {lockedState.nodeId}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenLockedCharter}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-700 px-2 py-0.5 text-[10px] font-semibold text-white transition hover:bg-amber-800"
+            >
+              <span>Resolve</span>
+            </button>
+          </div>
+        ) : null}
 
         {/* 3 Slots */}
         <div className="grid grid-cols-3 gap-1.5">
@@ -266,12 +286,197 @@ export function ShortlistTray({
                 </button>
               </div>
 
-              {/* Comparison Table */}
-              <div className="flex-1 overflow-auto p-6">
-                <table className="w-full min-w-[760px] border-collapse text-left">
+              {/* Responsive Comparison Body: stacked cards on small screens, sticky matrix on md+ */}
+              <div className="flex-1 overflow-auto p-4 sm:p-6">
+                {/* Mobile / Narrow Viewport Stacked Candidate Cards (zero clipping) */}
+                <div className="space-y-4 md:hidden">
+                  {shortlistedNodes.map((node) => {
+                    const theme = CATEGORY_THEMES[node.category];
+                    const fitEntry = effectiveRatings.get(node.id)!;
+                    const current = fitEntry.rating;
+                    const isTop = fitEntry.score === topScore;
+                    const isLocked = lockedCapstoneNode?.id === node.id;
+                    const domainPath = getAncestors(node.id)
+                      .map((a) => a.label)
+                      .join(' › ');
+
+                    return (
+                      <div
+                        key={`mobile-card-${node.id}`}
+                        className={`rounded-2xl border p-4 ${
+                          isLocked
+                            ? 'border-emerald-400 bg-emerald-50/40'
+                            : isTop
+                              ? 'border-blue-300 bg-blue-50/25'
+                              : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${theme.badgeClass}`}
+                          >
+                            <span
+                              style={{ background: theme.dotBackground }}
+                              className="h-1.5 w-1.5 rounded-full"
+                            />
+                            {theme.shortLabel}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {isTop && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                <Award className="h-2.5 w-2.5" />
+                                Top Fit
+                              </span>
+                            )}
+                            <span className="rounded-full bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                              {fitEntry.score}/100
+                            </span>
+                          </div>
+                        </div>
+
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {node.label}
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          {domainPath}
+                        </p>
+                        {node.capstoneBlueprint && (
+                          <p className="mt-1 text-xs font-medium text-slate-700">
+                            {node.capstoneBlueprint.title}
+                          </p>
+                        )}
+
+                        <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3 text-xs">
+                          <div>
+                            <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase">
+                              Lab Readiness
+                            </p>
+                            <div className="flex flex-wrap gap-1">
+                              {LAB_READINESS_OPTIONS.map((opt) => (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateFitRating(node.id, {
+                                      ...current,
+                                      labReadiness: opt.value as LabReadinessLevel,
+                                    })
+                                  }
+                                  className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${
+                                    current.labReadiness === opt.value
+                                      ? 'bg-slate-900 text-white'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {opt.shortLabel}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-4">
+                            <div>
+                              <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase">
+                                Skill Fit (1–5)
+                              </p>
+                              <div className="flex gap-1">
+                                {[1, 2, 3, 4, 5].map((val) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateFitRating(node.id, {
+                                        ...current,
+                                        skillAlignment: val,
+                                      })
+                                    }
+                                    className={`h-6 w-6 rounded-md font-mono text-[11px] font-bold ${
+                                      current.skillAlignment === val
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {val}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <p className="mb-1 text-[10px] font-semibold text-slate-500 uppercase">
+                                Novelty (1–5)
+                              </p>
+                              <div className="flex gap-1">
+                                {[1, 2, 3, 4, 5].map((val) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateFitRating(node.id, {
+                                        ...current,
+                                        noveltySignal: val,
+                                      })
+                                    }
+                                    className={`h-6 w-6 rounded-md font-mono text-[11px] font-bold ${
+                                      current.noveltySignal === val
+                                        ? 'bg-violet-600 text-white'
+                                        : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {val}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="text-[11px] text-slate-600">
+                            <span className="font-semibold text-slate-800">
+                              Difficulty &amp; Hardware:
+                            </span>{' '}
+                            {node.capstoneBlueprint?.difficulty ?? '—'} •{' '}
+                            {getComparisonMeta(node).hardwareRequirements}
+                          </p>
+                          <p className="text-[11px] font-semibold text-emerald-700">
+                            Venue: {getComparisonMeta(node).targetVenue}
+                          </p>
+                        </div>
+
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCompareOpen(false);
+                              onInspectNode(node.id);
+                            }}
+                            className="text-xs font-semibold text-blue-600"
+                          >
+                            Blueprint →
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCompareOpen(false);
+                              onLockCapstone(node.id);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                          >
+                            <Lock className="h-3 w-3 text-emerald-300" />
+                            <span>
+                              {isLocked ? 'Locked (View Plan)' : 'Lock In as Capstone Topic'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Side-by-Side Comparison Matrix */}
+                <div className="hidden overflow-x-auto md:block">
+                <table className="w-full table-fixed border-collapse text-left">
                   <thead>
                     <tr className="border-b border-slate-200">
-                      <th className="w-52 pb-4 pr-4 align-bottom text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                      <th className="sticky left-0 z-10 w-48 bg-white pb-4 pr-4 align-bottom text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                         Evaluation Axis
                       </th>
                       {shortlistedNodes.map((node) => {
@@ -543,15 +748,15 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <Sparkles className="h-3.5 w-3.5 text-slate-400" />
                           Recommended Tech Stack
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
-                        <td key={node.id} className="px-3 py-3.5">
-                          <div className="flex flex-wrap gap-1">
+                        <td key={node.id} className="px-3 py-3.5 align-top">
+                          <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto pr-1">
                             {node.capstoneBlueprint?.techStack.map((tech) => (
                               <span
                                 key={tech}
@@ -566,15 +771,15 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
                           Prerequisites
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
-                        <td key={node.id} className="px-3 py-3.5">
-                          <div className="flex flex-wrap gap-1">
+                        <td key={node.id} className="px-3 py-3.5 align-top">
+                          <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto pr-1">
                             {node.capstoneBlueprint?.prerequisites.map((req) => (
                               <span
                                 key={req}
@@ -589,19 +794,19 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <Target className="h-3.5 w-3.5 text-slate-400" />
                           Target Evaluation Metrics
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
-                        <td key={node.id} className="px-3 py-3.5">
-                          <ul className="space-y-1 text-[11px] text-slate-700">
+                        <td key={node.id} className="px-3 py-3.5 align-top">
+                          <ul className="max-h-36 space-y-1 overflow-y-auto pr-1 text-[11px] text-slate-700">
                             {node.capstoneBlueprint?.metrics.map((m) => (
                               <li key={m} className="flex items-start gap-1.5">
                                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald-500" />
-                                <span>{m}</span>
+                                <span className="break-words">{m}</span>
                               </li>
                             ))}
                           </ul>
@@ -610,7 +815,7 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
                         <span className="inline-flex items-center gap-1.5">
                           <Trophy className="h-3.5 w-3.5 text-slate-400" />
                           Target Publication Venue
@@ -624,6 +829,7 @@ export function ShortlistTray({
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
             </motion.div>
           </motion.div>

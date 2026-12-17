@@ -2,6 +2,7 @@ import type { CSNode } from '@/types/taxonomy';
 import { getComparisonMeta } from '@/data/seedOntology';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
 import { formatPaperReference } from '@/lib/paperLinks';
+import { computeNoveltyProfile } from '@/lib/noveltyScore';
 
 /**
  * Generates a structured 1-page university capstone proposal Markdown document
@@ -19,6 +20,7 @@ export function buildCapstoneProposalMarkdown(
 
   const theme = CATEGORY_THEMES[node.category] ?? CATEGORY_THEMES.frontier;
   const meta = getComparisonMeta(node);
+  const novelty = computeNoveltyProfile(node);
   const cleanAncestors = ancestors.filter((a) => Boolean(a?.label));
   const pathStr =
     cleanAncestors.length > 0
@@ -44,6 +46,7 @@ export function buildCapstoneProposalMarkdown(
     `**Difficulty Level:** ${blueprint.difficulty || 'High'}  `,
     `**Target Publication Venue:** ${meta.targetVenue}  `,
     `**Hardware / Lab Requirements:** ${meta.hardwareRequirements}  `,
+    `**Frontier Novelty Signal:** ${novelty.score}/100 (${novelty.tier} — ${novelty.signalBasis})  `,
     `**Generated:** ${dateStr}`,
     '',
     '---',
@@ -53,6 +56,8 @@ export function buildCapstoneProposalMarkdown(
     `${node.summary || blueprint.problemStatement}`,
     '',
     `**Problem Statement:** ${blueprint.problemStatement || node.summary}`,
+    '',
+    `**Publication Velocity Context:** ${novelty.rationale}`,
     '',
     '## 2. Theoretical Prerequisites & Methodology Outline',
     '',

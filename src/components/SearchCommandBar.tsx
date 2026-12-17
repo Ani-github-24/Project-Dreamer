@@ -2,13 +2,34 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CornerDownLeft, Search, Sparkles, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Clock,
+  CornerDownLeft,
+  Loader2,
+  Search,
+  Sparkles,
+  Wand2,
+  X,
+} from 'lucide-react';
 import type { CSNode, NodeCategory } from '@/types/taxonomy';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
+import {
+  buildSemanticIndex,
+  rerankSemanticResultsWithByok,
+  searchNodesSemantic,
+  type SemanticSearchResult,
+} from '@/lib/semanticSearch';
+import {
+  loadSearchHistory,
+  saveSearchHistory,
+  type ByokSettings,
+} from '@/lib/browserGraphStore';
 
 interface SearchCommandBarProps {
   nodes: CSNode[];
   getAncestors: (nodeId: string) => CSNode[];
+  byokSettings?: ByokSettings;
   isOpen: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -22,9 +43,17 @@ const FILTER_OPTIONS: { value: NodeCategory | 'all'; label: string }[] = [
   { value: 'hardware-codesign', label: 'HW Co-Design' },
 ];
 
+const CROSS_DOMAIN_PROMPTS = [
+  'compilers + biology',
+  'eBPF + satellite networking',
+  'memory disaggregation + ML',
+  'formal verification + kernel',
+];
+
 export function SearchCommandBar({
   nodes,
   getAncestors,
+  byokSettings,
   isOpen,
   onOpen,
   onClose,
@@ -32,49 +61,107 @@ export function SearchCommandBar({
 }: SearchCommandBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
+  const [searchMode, setSearchMode] = useState<'semantic' | 'exact'>('semantic');
   const [categoryFilter, setCategoryFilter] = useState<NodeCategory | 'all'>('all');
   const [capstonesOnly, setCapstonesOnly] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [searchHistory, setSearchHistory] = useState<string[]>([]);
+  const [rerankedResults, setRerankedResults] = useState<SemanticSearchResult[] | null>(
+    null
+  );
+  const [isReranking, setIsReranking] = useState(false);
+
+  useEffect(() => {
+    setSearchHistory(loadSearchHistory());
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
       setQuery('');
       setActiveIndex(0);
+      setRerankedResults(null);
       const timer = setTimeout(() => inputRef.current?.focus(), 25);
       return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
+  const semanticIndex = useMemo(
+    () => buildSemanticIndex(nodes, getAncestors),
+    [nodes, getAncestors]
+  );
 
-    return nodes
-      .filter((node) => {
-        if (categoryFilter !== 'all' && node.category !== categoryFilter) {
+  const localResults = useMemo((): SemanticSearchResult[] => {
+    const q = query.trim();
+    if (searchMode === 'semantic') {
+      return searchNodesSemantic(semanticIndex, q, {
+        categoryFilter,
+        capstonesOnly,
+        limit: 20,
+      });
+    }
+
+    const lower = q.toLowerCase();
+    return semanticIndex.docs
+      .filter((doc) => {
+        if (categoryFilter !== 'all' && doc.node.category !== categoryFilter) {
           return false;
         }
-        if (capstonesOnly && !node.capstoneBlueprint) {
+        if (capstonesOnly && !doc.node.capstoneBlueprint) {
           return false;
         }
-        if (!q) return true;
-
-        const haystack = [
-          node.label,
-          node.summary,
-          node.capstoneBlueprint?.title ?? '',
-          ...(node.capstoneBlueprint?.techStack ?? []),
-          ...(node.papers?.map((p) => `${p.title} ${p.arxivId}`) ?? []),
-        ]
-          .join(' ')
-          .toLowerCase();
-
-        return haystack.includes(q);
+        if (!lower) return true;
+        return doc.rawSearchableLower.includes(lower);
       })
-      .slice(0, 22);
-  }, [nodes, query, categoryFilter, capstonesOnly]);
+      .slice(0, 20)
+      .map((doc) => ({
+        node: doc.node,
+        similarityPct: lower
+          ? doc.node.label.toLowerCase().includes(lower)
+            ? 98
+            : 82
+          : 100,
+        matchedConcepts: lower ? [lower] : [],
+        ancestors: doc.ancestors,
+        matchKind: 'exact',
+      }));
+  }, [semanticIndex, query, searchMode, categoryFilter, capstonesOnly]);
+
+  const results = rerankedResults ?? localResults;
 
   const safeActiveIndex =
     results.length > 0 ? Math.min(activeIndex, results.length - 1) : 0;
+
+  const recordSearchAndJump = (node: CSNode) => {
+    const trimmed = query.trim();
+    if (trimmed.length >= 2) {
+      const nextHistory = [
+        trimmed,
+        ...searchHistory.filter((h) => h.toLowerCase() !== trimmed.toLowerCase()),
+      ].slice(0, 6);
+      setSearchHistory(nextHistory);
+      saveSearchHistory(nextHistory);
+    }
+    onSelectNode(node);
+    onClose();
+  };
+
+  const handleByokRerank = async () => {
+    if (!byokSettings?.apiKey.trim() || !query.trim() || localResults.length <= 1) {
+      return;
+    }
+    setIsReranking(true);
+    try {
+      const updated = await rerankSemanticResultsWithByok(
+        query.trim(),
+        localResults,
+        byokSettings
+      );
+      setRerankedResults(updated);
+      setActiveIndex(0);
+    } finally {
+      setIsReranking(false);
+    }
+  };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
@@ -94,22 +181,23 @@ export function SearchCommandBar({
       event.preventDefault();
       const chosen = results[safeActiveIndex];
       if (chosen) {
-        onSelectNode(chosen);
-        onClose();
+        recordSearchAndJump(chosen.node);
       }
     }
   };
+
+  const hasByokKey = Boolean(byokSettings?.apiKey.trim());
 
   return (
     <>
       <button
         type="button"
         onClick={onOpen}
-        aria-label="Search and filter ontology nodes"
+        aria-label="Semantic search and filter ontology nodes"
         className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-md transition hover:border-slate-300 hover:bg-white hover:text-slate-950"
       >
         <Search className="h-3.5 w-3.5 text-slate-500" />
-        <span className="hidden sm:inline">Search &amp; Filter</span>
+        <span className="hidden sm:inline">Semantic Search</span>
         <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
           ⌘K
         </kbd>
@@ -122,7 +210,7 @@ export function SearchCommandBar({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/30 px-4 pt-[10vh] backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/30 px-4 pt-[8vh] backdrop-blur-xs"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.97, y: -8 }}
@@ -132,9 +220,10 @@ export function SearchCommandBar({
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
-              aria-label="Search ontology nodes"
+              aria-label="Semantic cross-domain search"
               className="w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
             >
+              {/* Input Row */}
               <div className="flex items-center gap-3 border-b border-slate-200/80 px-4 py-3.5">
                 <Search className="h-4 w-4 shrink-0 text-slate-400" />
                 <input
@@ -143,12 +232,26 @@ export function SearchCommandBar({
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
+                    setRerankedResults(null);
                     setActiveIndex(0);
                   }}
                   onKeyDown={handleKeyDown}
-                  placeholder="Jump to domain, AI-expanded node, tech stack, or arXiv ID..."
+                  placeholder='Try cross-domain queries like "compilers + biology" or "eBPF + satellite"...'
                   className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
                 />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      setRerankedResults(null);
+                      setActiveIndex(0);
+                    }}
+                    className="rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    Clear
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onClose}
@@ -159,8 +262,40 @@ export function SearchCommandBar({
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
+              {/* Controls: Mode Toggle, Domain Filter, Capstones Toggle, Optional AI Rerank */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/75 px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="mr-1 inline-flex rounded-full border border-slate-200 bg-white p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchMode('semantic');
+                        setRerankedResults(null);
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        searchMode === 'semantic'
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      Semantic
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchMode('exact');
+                        setRerankedResults(null);
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        searchMode === 'exact'
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      Exact
+                    </button>
+                  </div>
+
                   {FILTER_OPTIONS.map((opt) => {
                     const active = categoryFilter === opt.value;
                     return (
@@ -169,6 +304,7 @@ export function SearchCommandBar({
                         type="button"
                         onClick={() => {
                           setCategoryFilter(opt.value);
+                          setRerankedResults(null);
                           setActiveIndex(0);
                         }}
                         className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
@@ -183,36 +319,104 @@ export function SearchCommandBar({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCapstonesOnly((prev) => !prev);
-                    setActiveIndex(0);
-                  }}
-                  aria-pressed={capstonesOnly}
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                    capstonesOnly
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  <span>Capstones Only</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {hasByokKey && query.trim().length > 0 && localResults.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleByokRerank()}
+                      disabled={isReranking}
+                      className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-60"
+                    >
+                      {isReranking ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Wand2 className="h-3 w-3" />
+                      )}
+                      <span>AI Rerank</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCapstonesOnly((prev) => !prev);
+                      setRerankedResults(null);
+                      setActiveIndex(0);
+                    }}
+                    aria-pressed={capstonesOnly}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      capstonesOnly
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    <span>Capstones</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="max-h-[52vh] overflow-y-auto p-2">
+              {/* Suggested Cross-Domain Queries & Recent History when query is empty */}
+              {!query.trim() && (
+                <div className="space-y-2 border-b border-slate-100 bg-white px-4 py-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                      Cross-Domain Probes:
+                    </span>
+                    {CROSS_DOMAIN_PROMPTS.map((sample) => (
+                      <button
+                        key={sample}
+                        type="button"
+                        onClick={() => {
+                          setSearchMode('semantic');
+                          setQuery(sample);
+                          setRerankedResults(null);
+                          setActiveIndex(0);
+                        }}
+                        className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        {sample}
+                      </button>
+                    ))}
+                  </div>
+
+                  {searchHistory.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                        <Clock className="h-2.5 w-2.5" />
+                        Recent:
+                      </span>
+                      {searchHistory.map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => {
+                            setQuery(item);
+                            setRerankedResults(null);
+                            setActiveIndex(0);
+                          }}
+                          className="rounded-full bg-blue-50/70 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                        >
+                          {item}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Results List */}
+              <div className="max-h-[48vh] overflow-y-auto p-2">
                 {results.length === 0 ? (
                   <div className="py-10 text-center text-xs text-slate-500">
-                    No matching domains or research blueprints found.
+                    No matching domains or semantic bridges found. Try broader terms or switch to Semantic mode.
                   </div>
                 ) : (
                   <ul className="space-y-1">
-                    {results.map((node, idx) => {
+                    {results.map((item, idx) => {
+                      const { node, similarityPct, matchedConcepts, ancestors } = item;
                       const theme = CATEGORY_THEMES[node.category];
-                      const path = getAncestors(node.id)
-                        .map((n) => n.label)
-                        .join(' › ');
+                      const path = ancestors.map((n) => n.label).join(' › ');
                       const isActive = idx === safeActiveIndex;
 
                       return (
@@ -220,10 +424,7 @@ export function SearchCommandBar({
                           <button
                             type="button"
                             onMouseEnter={() => setActiveIndex(idx)}
-                            onClick={() => {
-                              onSelectNode(node);
-                              onClose();
-                            }}
+                            onClick={() => recordSearchAndJump(node)}
                             className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition ${
                               isActive ? 'bg-slate-100/90' : 'hover:bg-slate-50'
                             }`}
@@ -247,22 +448,52 @@ export function SearchCommandBar({
                                 )}
                                 {node.isAiGenerated && (
                                   <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-cyan-200/80">
-                                    AI + arXiv
+                                    AI + Lit
                                   </span>
                                 )}
                               </div>
+
                               <p className="mt-0.5 truncate text-[11px] text-slate-400">
                                 {path}
                               </p>
+
+                              {matchedConcepts.length > 0 && query.trim() && (
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                  {matchedConcepts.map((term) => (
+                                    <span
+                                      key={term}
+                                      className="rounded bg-slate-200/60 px-1.5 py-0.5 font-mono text-[9px] text-slate-600"
+                                    >
+                                      {term}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </div>
 
                             <div className="flex shrink-0 items-center gap-2">
-                              <span className="font-mono text-[10px] text-slate-400">
-                                D{node.depth}
-                              </span>
-                              {isActive && (
-                                <CornerDownLeft className="h-3.5 w-3.5 text-slate-500" />
+                              {query.trim() && (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                                    similarityPct >= 75
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : similarityPct >= 50
+                                        ? 'bg-blue-100 text-blue-800'
+                                        : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {similarityPct}% match
+                                </span>
                               )}
+
+                              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                                <span>Jump to Orbit</span>
+                                {isActive ? (
+                                  <CornerDownLeft className="h-2.5 w-2.5 text-slate-500" />
+                                ) : (
+                                  <ArrowUpRight className="h-2.5 w-2.5 text-slate-400" />
+                                )}
+                              </span>
                             </div>
                           </button>
                         </li>

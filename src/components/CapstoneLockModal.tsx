@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   BookOpen,
   CalendarRange,
   Check,
@@ -10,6 +11,7 @@ import {
   Copy,
   Download,
   Lock,
+  ShieldAlert,
   Unlock,
   X,
 } from 'lucide-react';
@@ -18,6 +20,7 @@ import { CATEGORY_THEMES } from '@/lib/categoryStyles';
 import { formatPaperReference } from '@/lib/paperLinks';
 import {
   buildCapstoneCharterMarkdown,
+  buildFeasibilityAudit,
   buildFourSemesterRoadmap,
   computeCompositeFitScore,
   computeDefaultFitRating,
@@ -68,11 +71,107 @@ export function CapstoneLockModal({
     return buildFourSemesterRoadmap(lockedNode, lockedState?.targetVenue);
   }, [lockedNode, lockedState?.targetVenue]);
 
-  if (!lockedNode || !lockedState) return null;
+  if (!lockedState) return null;
+
+  // Graceful recovery modal if lockedState.nodeId is missing from the current graph
+  if (!lockedNode) {
+    return (
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Missing Locked Capstone Node"
+              className="w-full max-w-lg rounded-3xl border border-amber-200 bg-white p-6 shadow-2xl"
+            >
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                    <AlertTriangle className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Locked Capstone Node Not Found in Graph
+                    </h2>
+                    <p className="font-mono text-[11px] text-slate-500">
+                      ID: {lockedState.nodeId}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <p className="text-xs leading-relaxed text-slate-600">
+                This locked topic references an AI-expanded or external node that is not present in the current ontology cache. Import its matching Graph JSON backup in Engine Settings, or unlock to pick a new topic.
+              </p>
+
+              {(lockedState.targetVenue || lockedState.advisorNotes) && (
+                <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                  {lockedState.targetVenue && (
+                    <p>
+                      <span className="font-semibold text-slate-800">Saved Venue:</span>{' '}
+                      {lockedState.targetVenue}
+                    </p>
+                  )}
+                  {lockedState.advisorNotes && (
+                    <p className="mt-1">
+                      <span className="font-semibold text-slate-800">Saved Notes:</span>{' '}
+                      {lockedState.advisorNotes}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={onUnlock}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                >
+                  <Unlock className="h-3.5 w-3.5" />
+                  <span>Unlock &amp; Clear Orphan Lock</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
+  }
 
   const theme = CATEGORY_THEMES[lockedNode.category];
   const effectiveRating = fitRating ?? computeDefaultFitRating(lockedNode);
   const compositeScore = computeCompositeFitScore(effectiveRating);
+  const audit = buildFeasibilityAudit({
+    node: lockedNode,
+    lockedState,
+    fitRating: effectiveRating,
+  });
   const pathStr =
     ancestors.map((a) => a.label).join(' › ') || lockedNode.label;
 
@@ -324,6 +423,56 @@ export function CapstoneLockModal({
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
                   />
                 </div>
+              </section>
+
+              {/* Brutal Feasibility Audit Preview */}
+              <section
+                className={`rounded-2xl border p-4 ${
+                  audit.verdict === 'HIGH RISK'
+                    ? 'border-rose-200 bg-rose-50/70'
+                    : audit.verdict === 'ELEVATED RISK'
+                      ? 'border-amber-200 bg-amber-50/70'
+                      : 'border-emerald-200 bg-emerald-50/70'
+                }`}
+              >
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert
+                      className={`h-4 w-4 ${
+                        audit.verdict === 'HIGH RISK'
+                          ? 'text-rose-600'
+                          : audit.verdict === 'ELEVATED RISK'
+                            ? 'text-amber-600'
+                            : 'text-emerald-600'
+                      }`}
+                    />
+                    <span className="text-xs font-bold text-slate-900">
+                      Feasibility Check &amp; Kill Criteria
+                    </span>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold ${
+                      audit.verdict === 'HIGH RISK'
+                        ? 'bg-rose-600 text-white'
+                        : audit.verdict === 'ELEVATED RISK'
+                          ? 'bg-amber-600 text-white'
+                          : 'bg-emerald-600 text-white'
+                    }`}
+                  >
+                    {audit.verdict}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-700">{audit.verdictSummary}</p>
+                {audit.riskFlags.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-[11px] text-slate-700">
+                    {audit.riskFlags.map((flag) => (
+                      <li key={flag} className="flex items-start gap-1.5">
+                        <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-500" />
+                        <span>{flag}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </section>
 
               {/* 4-Semester Capstone Roadmap */}

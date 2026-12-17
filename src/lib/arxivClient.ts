@@ -1,4 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
+import { PaperReferenceSchema } from '@/lib/schemas';
 
 export interface ArxivPaper {
   title: string;
@@ -39,7 +40,17 @@ function extractArxivId(rawUrl: string): string {
   if (absMatch?.[1]) return absMatch[1];
 
   const fallback = trimmed.split('/').pop() ?? trimmed;
-  return fallback.replace(/v\d+$/i, '');
+  return fallback.replace(/v\d+$/i, '').trim();
+}
+
+function clampPaperYear(rawPublished: unknown): number {
+  const fallback = Math.min(2100, Math.max(1990, new Date().getFullYear()));
+  if (!rawPublished) return fallback;
+  const parsed = Number.parseInt(String(rawPublished).slice(0, 4), 10);
+  if (!Number.isFinite(parsed) || parsed < 1990 || parsed > 2100) {
+    return fallback;
+  }
+  return parsed;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -134,14 +145,19 @@ async function executeArxivQuery(
           const summary = entry.summary
             ? cleanWhitespace(String(entry.summary))
             : '';
-          const yearNum = entry.published
-            ? Number.parseInt(String(entry.published).slice(0, 4), 10)
-            : new Date().getFullYear();
+          const year = clampPaperYear(entry.published);
 
-          return {
+          const validated = PaperReferenceSchema.safeParse({
             title,
             arxivId,
-            year: Number.isFinite(yearNum) ? yearNum : new Date().getFullYear(),
+            year,
+          });
+          if (!validated.success) return null;
+
+          return {
+            title: validated.data.title,
+            arxivId: validated.data.arxivId,
+            year: validated.data.year,
             abstractSnippet:
               summary.length > 360 ? `${summary.slice(0, 357)}...` : summary,
           };

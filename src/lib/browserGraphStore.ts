@@ -14,6 +14,7 @@ const LS_NODES_FALLBACK_KEY = 'project-dreamer-expanded-nodes-v1';
 const LS_BYOK_KEY = 'project-dreamer-byok-v1';
 const LS_LOCKED_CAPSTONE_KEY = 'project-dreamer-locked-capstone-v1';
 const LS_FIT_RATINGS_KEY = 'project-dreamer-fit-ratings-v1';
+const LS_SEARCH_HISTORY_KEY = 'project-dreamer-search-history-v1';
 
 export type ByokProvider = 'auto' | 'gemini' | 'openai';
 
@@ -249,6 +250,36 @@ export function saveFitRatings(
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(LS_FIT_RATINGS_KEY, JSON.stringify(ratings));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadSearchHistory(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LS_SEARCH_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is string => typeof item === 'string')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+export function saveSearchHistory(history: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = history
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    window.localStorage.setItem(LS_SEARCH_HISTORY_KEY, JSON.stringify(clean));
   } catch {
     // Ignore storage errors
   }

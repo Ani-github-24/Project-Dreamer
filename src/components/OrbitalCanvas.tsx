@@ -331,22 +331,26 @@ export function OrbitalCanvas({
   const navigateToNode = useCallback(
     (nodeId: string, originPoint?: OrbitalPoint) => {
       const target = getLiveNode(nodeId);
+      if (!target) {
+        setExpandError(`Node "${nodeId}" is not available in the current graph.`);
+        return;
+      }
       setEntryOffset(
         originPoint ? { x: originPoint.x, y: originPoint.y } : { x: 0, y: 0 }
       );
-      setActiveNodeId(nodeId);
+      setActiveNodeId(target.id);
       setHoveredNodeId(null);
       setFocusedSatelliteIndex(null);
       setExpandError(null);
 
-      if (target?.capstoneBlueprint) {
+      if (target.capstoneBlueprint) {
         setInspectedNodeId(target.id);
       } else {
         setInspectedNodeId(null);
       }
 
-      // If node is marked hasChildren: true but children aren't loaded yet, auto-expand via /api/expand
-      if (target?.hasChildren && getLiveChildren(target.id).length === 0) {
+      // If node is marked hasChildren: true but children aren't loaded yet, auto-expand
+      if (target.hasChildren && getLiveChildren(target.id).length === 0) {
         void expandNodeRecursively(target.id);
       }
     },
@@ -364,11 +368,15 @@ export function OrbitalCanvas({
     [getLiveNode]
   );
 
+  const canAscendActive = Boolean(
+    activeNode.parentId && getLiveNode(activeNode.parentId)
+  );
+
   const handleStepUp = useCallback(() => {
-    if (activeNode.parentId) {
+    if (activeNode.parentId && getLiveNode(activeNode.parentId)) {
       navigateToNode(activeNode.parentId);
     }
-  }, [activeNode.parentId, navigateToNode]);
+  }, [activeNode.parentId, getLiveNode, navigateToNode]);
 
   const handleResetRoot = useCallback(() => {
     navigateToNode(ROOT_NODE_ID);
@@ -636,6 +644,7 @@ export function OrbitalCanvas({
               <SearchCommandBar
                 nodes={nodesList}
                 getAncestors={getLiveAncestors}
+                byokSettings={byokSettings}
                 isOpen={isSearchOpen}
                 onOpen={() => setIsSearchOpen(true)}
                 onClose={() => setIsSearchOpen(false)}
@@ -797,7 +806,7 @@ export function OrbitalCanvas({
               key={activeNode.id}
               node={activeNode}
               childCount={childrenNodes.length}
-              canAscend={Boolean(activeNode.parentId)}
+              canAscend={canAscendActive}
               isExpanding={isCenterExpanding}
               entryOffset={entryOffset}
               onAscend={handleStepUp}
@@ -838,6 +847,7 @@ export function OrbitalCanvas({
         <footer className="pointer-events-none relative z-30 flex flex-col-reverse gap-3 px-4 pb-4 sm:px-6 sm:pb-5 lg:flex-row lg:items-end lg:justify-between">
           <ShortlistTray
             shortlistedNodes={shortlistedNodes}
+            lockedState={lockedCapstone}
             lockedCapstoneNode={lockedCapstoneNode}
             fitRatings={fitRatings}
             getAncestors={getLiveAncestors}

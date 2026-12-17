@@ -5,12 +5,19 @@ import { synthesizeSubNodes } from '../src/lib/llmSynthesizer';
 import { buildCapstoneProposalMarkdown } from '../src/lib/proposalMarkdown';
 import {
   buildCapstoneCharterMarkdown,
+  buildFeasibilityAudit,
   buildFourSemesterRoadmap,
   computeCompositeFitScore,
   computeDefaultFitRating,
   createInitialLockedCapstone,
 } from '../src/lib/capstonePlanner';
 import { computeSeededOrbitalPositions } from '../src/lib/orbitalLayout';
+import {
+  buildSemanticIndex,
+  searchNodesSemantic,
+} from '../src/lib/semanticSearch';
+import { computeNoveltyProfile } from '../src/lib/noveltyScore';
+import type { CSNode } from '../src/types/taxonomy';
 import { NextRequest } from 'next/server';
 import { GET as expandGet, POST as expandPost } from '../src/app/api/expand/route';
 
@@ -60,6 +67,15 @@ async function main() {
       );
       const md = buildCapstoneProposalMarkdown(node, [node]);
       await assert(!md.includes('undefined'), `Markdown for ${node.id} contains "undefined"`);
+      await assert(
+        md.includes('Frontier Novelty Signal'),
+        `Proposal MD for ${node.id} missing Frontier Novelty Signal`
+      );
+      const novelty = computeNoveltyProfile(node, 2026);
+      await assert(
+        novelty.score >= 0 && novelty.score <= 100,
+        `Novelty score out of bounds (${novelty.score}) for ${node.id}`
+      );
       const fit = computeDefaultFitRating(node);
       const fitScore = computeCompositeFitScore(fit);
       await assert(fitScore >= 20 && fitScore <= 100, `Invalid fit score ${fitScore} for ${node.id}`);
@@ -72,6 +88,33 @@ async function main() {
         fitRating: fit,
       });
       await assert(!charter.includes('undefined'), `Charter MD for ${node.id} contains "undefined"`);
+      await assert(
+        charter.includes('## Risks, Kill Criteria & Feasibility Check'),
+        `Charter MD for ${node.id} missing Feasibility Check section`
+      );
+      await assert(
+        charter.includes('Frontier Novelty & Velocity'),
+        `Charter MD for ${node.id} missing Frontier Novelty & Velocity`
+      );
+
+      if (node.id === 'oled-backplane-tcon') {
+        const mismatchAudit = buildFeasibilityAudit({
+          node,
+          lockedState: {
+            ...createInitialLockedCapstone(node),
+            availableHardware: 'Commodity Laptop only (simulation only)',
+          },
+          fitRating: {
+            labReadiness: 'fpga-custom-hw',
+            skillAlignment: 2,
+            noveltySignal: 4,
+          },
+        });
+        await assert(
+          mismatchAudit.verdict === 'HIGH RISK',
+          `Expected HIGH RISK verdict on hardware mismatch, got ${mismatchAudit.verdict}`
+        );
+      }
     }
 
     if (kids.length >= 2) {
@@ -216,6 +259,121 @@ async function main() {
     await prisma.cSNode.deleteMany({ where: { parentId: tempLeafId } });
     await prisma.cSNode.deleteMany({ where: { id: tempLeafId } });
   }
+
+  console.log('5. Checking Phase 4 semantic cross-domain search & novelty scoring...');
+  const getAncestors = (nodeId: string): CSNode[] => {
+    const chain: CSNode[] = [];
+    let cur = byId.get(nodeId);
+    const guard = new Set<string>();
+    while (cur && !guard.has(cur.id)) {
+      guard.add(cur.id);
+      chain.unshift(cur);
+      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+    }
+    return chain;
+  };
+  const semanticIdx = buildSemanticIndex(nodes, getAncestors);
+
+  const crossQueries = [
+    { q: 'compilers + biology', expectKeywords: ['dna', 'fountain', 'codec', 'compiler', 'bio'] },
+    { q: 'eBPF + satellite networking', expectKeywords: ['ebpf', 'quic', 'leo', 'satellite', 'sched_ext'] },
+    { q: 'memory disaggregation + ML', expectKeywords: ['cxl', 'reram', 'memory', 'tensor', 'sparse'] },
+    { q: 'formal verification + kernel', expectKeywords: ['sel4', 'cheri', 'smt', 'superoptimizer', 'ebpf'] },
+  ];
+
+  for (const probe of crossQueries) {
+    const hits = searchNodesSemantic(semanticIdx, probe.q, { limit: 8 });
+    await assert(hits.length > 0, `Semantic query "${probe.q}" returned 0 hits`);
+    await assert(
+      hits[0].similarityPct >= 28 && hits[0].similarityPct <= 99,
+      `Similarity out of range on "${probe.q}": ${hits[0].similarityPct}`
+    );
+    const topText = hits
+      .slice(0, 5)
+      .map((h) => `${h.node.id} ${h.node.label} ${h.node.summary}`.toLowerCase())
+      .join(' ');
+    const matched = probe.expectKeywords.some((kw) => topText.includes(kw));
+    await assert(
+      matched,
+      `Cross-domain query "${probe.q}" top-5 did not surface expected domains (${probe.expectKeywords.join('/')})`
+    );
+  }
+
+  // Exact arXiv ID & DNA fountain node lookup checks
+  const dnaHits = searchNodesSemantic(semanticIdx, 'fountain code dna storage', {
+    capstonesOnly: true,
+    limit: 5,
+  });
+  await assert(
+    dnaHits.length > 0 && dnaHits[0].node.id === 'dna-fountain-indel-ecc',
+    `Expected dna-fountain-indel-ecc at top for "fountain code dna storage" (capstonesOnly), got ${dnaHits[0]?.node.id}`
+  );
+  const arxivHits = searchNodesSemantic(semanticIdx, '2605.10919', { limit: 3 });
+  await assert(
+    arxivHits.length > 0 && arxivHits[0].node.id === 'dna-fountain-indel-ecc',
+    `Expected exact arXiv ID lookup "2605.10919" to hit dna-fountain-indel-ecc, got ${arxivHits[0]?.node.id}`
+  );
+
+  // Novelty determinism & recency sensitivity checks
+  const sparseNode: CSNode = {
+    id: 'verify-sparse',
+    parentId: null,
+    label: 'Sparse Test Node',
+    category: 'mainstream',
+    depth: 2,
+    hasChildren: false,
+    summary: 'Node with no papers.',
+    papers: [],
+  };
+  const sparseProfile = computeNoveltyProfile(sparseNode, 2026);
+  await assert(
+    sparseProfile.tier === 'Unverified / Sparse Corpus' &&
+      sparseProfile.signalBasis === 'structural-estimate',
+    `Expected sparse structural estimate, got ${sparseProfile.tier} / ${sparseProfile.signalBasis}`
+  );
+
+  const staleNode: CSNode = {
+    id: 'verify-stale',
+    parentId: null,
+    label: 'Mature Legacy Node',
+    category: 'mainstream',
+    depth: 2,
+    hasChildren: false,
+    summary: 'Older papers.',
+    papers: [
+      { title: 'Legacy Paper 1', arxivId: '1501.00001', year: 2015 },
+      { title: 'Legacy Paper 2', arxivId: '1602.00002', year: 2016 },
+      { title: 'Legacy Paper 3', arxivId: '1703.00003', year: 2017 },
+    ],
+  };
+  const hotNode: CSNode = {
+    id: 'verify-hot',
+    parentId: null,
+    label: 'Frontier Node',
+    category: 'frontier',
+    depth: 4,
+    hasChildren: false,
+    summary: 'Very recent papers.',
+    isAiGenerated: true,
+    papers: [
+      { title: 'Fresh Paper 1', arxivId: '2501.00001', year: 2025 },
+      { title: 'Fresh Paper 2', arxivId: '2506.00002', year: 2025 },
+      { title: 'Fresh Paper 3', arxivId: '2601.00003', year: 2026 },
+    ],
+  };
+  const staleA = computeNoveltyProfile(staleNode, 2026);
+  const staleB = computeNoveltyProfile(staleNode, 2026);
+  const hotProfile = computeNoveltyProfile(hotNode, 2026);
+  await assert(staleA.score === staleB.score, 'Novelty scoring is non-deterministic');
+  await assert(
+    hotProfile.score > staleA.score &&
+      hotProfile.signalBasis === 'corpus-derived' &&
+      hotProfile.paperCount === 3,
+    `Expected hot frontier score (${hotProfile.score}) > stale score (${staleA.score})`
+  );
+  console.log(
+    `   OK: 4 cross-domain semantic queries verified; novelty scores hot=${hotProfile.score} (${hotProfile.tier}) vs stale=${staleA.score} (${staleA.tier}) vs sparse=${sparseProfile.score} (${sparseProfile.tier})`
+  );
 
   console.log('ALL STACK VERIFICATION CHECKS PASSED.');
 }

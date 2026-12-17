@@ -3,6 +3,7 @@ import type { CSNode } from '@/types/taxonomy';
 import { getComparisonMeta } from '@/data/seedOntology';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
 import { formatPaperReference } from '@/lib/paperLinks';
+import { computeNoveltyProfile } from '@/lib/noveltyScore';
 
 export const LabReadinessSchema = z.enum([
   'simulation-laptop',
@@ -37,6 +38,13 @@ export interface SemesterMilestone {
   objective: string;
   tasks: string[];
   exitGate: string;
+}
+
+export interface FeasibilityAudit {
+  verdict: 'HIGH RISK' | 'ELEVATED RISK' | 'FEASIBLE';
+  verdictSummary: string;
+  riskFlags: string[];
+  killCriteria: string[];
 }
 
 export const LAB_READINESS_OPTIONS: {
@@ -199,6 +207,113 @@ export function buildFourSemesterRoadmap(
   ];
 }
 
+export function buildFeasibilityAudit(params: {
+  node: CSNode;
+  lockedState: LockedCapstoneState;
+  fitRating?: CandidateFitRating;
+}): FeasibilityAudit {
+  const { node, lockedState, fitRating } = params;
+  const rating = fitRating ?? computeDefaultFitRating(node);
+  const blueprint = node.capstoneBlueprint;
+  const difficulty = blueprint?.difficulty ?? 'High';
+  const prereqs = blueprint?.prerequisites ?? [];
+  const meta = getComparisonMeta(node);
+  const hwText = (lockedState.availableHardware || '').toLowerCase();
+  const venue = lockedState.targetVenue.trim() || meta.targetVenue;
+
+  const riskFlags: string[] = [];
+
+  // 1. Hardware / Lab Readiness Mismatch
+  const mentionsCommodityOnly =
+    /\b(laptop|commodity|cpu only|macbook|none|browser|sim only|simulation only)\b/i.test(
+      hwText
+    ) &&
+    !/\b(fpga|asic|xilinx|lattice|morello|rtx|a100|h100|gpu|oscilloscope|logic analyzer|cluster|bare-metal|nvme)\b/i.test(
+      hwText
+    );
+
+  if (
+    (rating.labReadiness === 'fpga-custom-hw' ||
+      node.category === 'hardware-codesign') &&
+    mentionsCommodityOnly
+  ) {
+    riskFlags.push(
+      `Lab Mismatch (CRITICAL): Topic expects "${meta.hardwareRequirements}" / FPGA or silicon instrumentation, but available hardware is listed as "${lockedState.availableHardware || 'commodity laptop/simulation'}". Without physical board or cycle-accurate simulator access by Semester 1 Week 4, physical claims will fail verification.`
+    );
+  } else if (
+    rating.labReadiness === 'simulation-laptop' &&
+    (node.category === 'hardware-codesign' || difficulty === 'Research-Grade')
+  ) {
+    riskFlags.push(
+      'Simulation-Only Boundary: Execution relies on commodity laptop / software simulation; thesis claims must be strictly scoped to cycle-accurate models or emulated traces rather than physical silicon/cluster wall-clock numbers.'
+    );
+  }
+
+  // 2. Difficulty vs. 4-Semester Timeline Compression
+  if (difficulty === 'Research-Grade') {
+    riskFlags.push(
+      'Timeline Compression (Research-Grade): Achieving reproducible baselines + novel deltas + full artifact packaging in 4 semesters leaves zero buffer for custom dataset curation or tool-chain bring-up slips.'
+    );
+  } else if (difficulty === 'High') {
+    riskFlags.push(
+      'Execution Risk (High): Systems integration and debugging typically consume 2x planned hours; lock baseline freeze before Semester 1 finals.'
+    );
+  }
+
+  // 3. Team Skill Alignment & Prerequisite Load
+  if (rating.skillAlignment <= 2) {
+    riskFlags.push(
+      `Critical Skill Deficit (${rating.skillAlignment}/5): Team lacks core background in ${prereqs.join(', ') || node.label}. Budget 4–6 weeks of structured Semester 1 bootcamps before writing prototype code.`
+    );
+  } else if (rating.skillAlignment === 3 && prereqs.length >= 3) {
+    riskFlags.push(
+      `Prerequisite Ramp-Up (Skill ${rating.skillAlignment}/5): ${prereqs.length} distinct theory pillars (${prereqs.join(', ')}) must be mastered concurrently during Semester 1.`
+    );
+  }
+
+  // 4. Novelty / Venue Ambition Check
+  if (rating.noveltySignal <= 2) {
+    riskFlags.push(
+      `Low Novelty Signal (${rating.noveltySignal}/5): Current framing risks incrementalism for ${venue}; sharpen into a rigorous negative-result characterization or open systems artifact.`
+    );
+  }
+
+  // 5. Literature Grounding Check
+  if (!node.papers || node.papers.length === 0) {
+    riskFlags.push(
+      'Unanchored Literature: Zero preprints attached; Semester 1 Week 1–2 must establish >= 5 peer-reviewed baseline references before locking scope.'
+    );
+  }
+
+  const killCriteria: string[] = [
+    `Semester 1 Go/No-Go (Week 10): If the reference baseline cannot be reproduced end-to-end or required lab hardware ("${meta.hardwareRequirements}") is unavailable, pivot immediately to the pure simulation / analytical sub-scope.`,
+    `Semester 2 Go/No-Go (Mid-Point): If Core Prototype v1 fails basic correctness/invariant tests or incurs >3x unmitigable overhead vs. baseline, strip secondary features and freeze minimal viable kernel.`,
+    `Semester 3 Go/No-Go (Evaluation): If ablations fail to beat the baseline on "${blueprint?.metrics?.[0] ?? 'primary metric'}", reframe the manuscript around root-cause bottleneck characterization targeting ${venue}.`,
+  ];
+
+  const hasCritical = riskFlags.some((f) => f.includes('CRITICAL'));
+  const verdict: FeasibilityAudit['verdict'] =
+    hasCritical || riskFlags.length >= 3
+      ? 'HIGH RISK'
+      : riskFlags.length >= 1
+        ? 'ELEVATED RISK'
+        : 'FEASIBLE';
+
+  const verdictSummary =
+    verdict === 'HIGH RISK'
+      ? 'Scope reduction or lab access remediation required before Semester 1 commitment.'
+      : verdict === 'ELEVATED RISK'
+        ? 'Achievable in 4 semesters only with strict Semester 1 baseline freeze and milestone gates.'
+        : 'Well-matched to team skills, lab readiness, and 4-semester timeline.';
+
+  return {
+    verdict,
+    verdictSummary,
+    riskFlags,
+    killCriteria,
+  };
+}
+
 export function buildCapstoneCharterMarkdown(params: {
   node: CSNode;
   ancestors: CSNode[];
@@ -218,6 +333,8 @@ export function buildCapstoneCharterMarkdown(params: {
 
   const rating = fitRating ?? computeDefaultFitRating(node);
   const compositeScore = computeCompositeFitScore(rating);
+  const audit = buildFeasibilityAudit({ node, lockedState, fitRating: rating });
+  const novelty = computeNoveltyProfile(node);
   const labLabel =
     LAB_READINESS_OPTIONS.find((opt) => opt.value === rating.labReadiness)
       ?.label ?? rating.labReadiness;
@@ -233,6 +350,7 @@ export function buildCapstoneCharterMarkdown(params: {
     `**Available Hardware / Lab:** ${hardware}  `,
     `**Target Publication Venue:** ${venue}  `,
     `**Composite Fit Score:** ${compositeScore}/100 (Lab: ${labLabel}, Skill: ${rating.skillAlignment}/5, Novelty: ${rating.noveltySignal}/5)  `,
+    `**Frontier Novelty & Velocity:** ${novelty.score}/100 (${novelty.tier} — ${novelty.rationale})  `,
     `**Locked Date:** ${lockedState.lockedAt.slice(0, 10)}`,
     '',
   ];
@@ -278,7 +396,30 @@ export function buildCapstoneCharterMarkdown(params: {
     );
   }
 
-  lines.push('## Grounded Literature References', '');
+  lines.push(
+    '## Risks, Kill Criteria & Feasibility Check',
+    '',
+    `**Feasibility Verdict:** \`${audit.verdict}\` — ${audit.verdictSummary}`,
+    '',
+    '### Identified Feasibility Risks'
+  );
+
+  if (audit.riskFlags.length > 0) {
+    for (const flag of audit.riskFlags) {
+      lines.push(`- ${flag}`);
+    }
+  } else {
+    lines.push('- No critical hardware or skill mismatches flagged under current team profile.');
+  }
+
+  lines.push(
+    '',
+    '### Mandatory Go / No-Go Kill Criteria',
+    ...audit.killCriteria.map((criterion) => `- [ ] ${criterion}`),
+    '',
+    '## Grounded Literature References',
+    ''
+  );
   const papers = (node.papers ?? []).filter(
     (p) => Boolean(p?.title) && Boolean(p?.arxivId)
   );

@@ -16,7 +16,12 @@ import {
 } from 'lucide-react';
 import type { CSNode } from '@/types/taxonomy';
 import { CSNodeSchema } from '@/lib/schemas';
-import type { ByokProvider, ByokSettings } from '@/lib/browserGraphStore';
+import {
+  loadSearchHistory,
+  saveSearchHistory,
+  type ByokProvider,
+  type ByokSettings,
+} from '@/lib/browserGraphStore';
 import {
   CandidateFitRatingSchema,
   LockedCapstoneStateSchema,
@@ -96,12 +101,14 @@ export function EngineSettingsModal({
 
   const handleExportJson = () => {
     const aiNodes = allNodes.filter((n) => n.isAiGenerated || n.hasChildren);
+    const searchHistory = loadSearchHistory();
     const payload = JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
         nodes: aiNodes,
         lockedCapstone,
         fitRatings,
+        searchHistory,
       },
       null,
       2
@@ -127,6 +134,7 @@ export function EngineSettingsModal({
             nodes?: unknown;
             lockedCapstone?: unknown;
             fitRatings?: unknown;
+            searchHistory?: unknown;
           }
         | unknown[];
       const rawList = Array.isArray(parsed)
@@ -143,6 +151,7 @@ export function EngineSettingsModal({
 
       let importedLock: LockedCapstoneState | null | undefined;
       let importedRatings: Record<string, CandidateFitRating> | undefined;
+      let importedSearchHistory: string[] | undefined;
 
       if (!Array.isArray(parsed) && parsed && typeof parsed === 'object') {
         if (parsed.lockedCapstone) {
@@ -161,9 +170,25 @@ export function EngineSettingsModal({
           }
           if (Object.keys(ratingsMap).length > 0) importedRatings = ratingsMap;
         }
+        if (Array.isArray(parsed.searchHistory)) {
+          const cleaned = parsed.searchHistory
+            .filter((q): q is string => typeof q === 'string')
+            .map((q) => q.trim())
+            .filter(Boolean)
+            .slice(0, 6);
+          if (cleaned.length > 0) {
+            importedSearchHistory = cleaned;
+            saveSearchHistory(cleaned);
+          }
+        }
       }
 
-      if (validNodes.length === 0 && !importedLock && !importedRatings) {
+      if (
+        validNodes.length === 0 &&
+        !importedLock &&
+        !importedRatings &&
+        !importedSearchHistory
+      ) {
         setImportMessage('No valid CSNode or capstone records found in JSON.');
         return;
       }
@@ -173,7 +198,7 @@ export function EngineSettingsModal({
         fitRatings: importedRatings,
       });
       setImportMessage(
-        `Imported ${validNodes.length} nodes${importedLock ? ' + locked capstone' : ''} into browser cache.`
+        `Imported ${validNodes.length} nodes${importedLock ? ' + locked capstone' : ''}${importedSearchHistory ? ` + ${importedSearchHistory.length} search queries` : ''} into browser cache.`
       );
     } catch {
       setImportMessage('Invalid JSON file.');
