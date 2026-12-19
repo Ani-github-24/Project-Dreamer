@@ -247,6 +247,7 @@ export function ShortlistTray({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsCompareOpen(false)}
+            onWheel={(e) => e.stopPropagation()}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm dark:bg-black/65"
           >
             <motion.div
@@ -261,7 +262,7 @@ export function ShortlistTray({
               className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             >
               {/* Modal Header */}
-              <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950">
                     <Columns3 className="h-4 w-4" />
@@ -287,7 +288,7 @@ export function ShortlistTray({
               </div>
 
               {/* Responsive Comparison Body: stacked cards on small screens, sticky matrix on md+ */}
-              <div className="flex-1 overflow-auto p-4 sm:p-6">
+              <div className="min-h-0 max-h-[calc(90vh-88px)] flex-1 overflow-auto overscroll-contain p-4 sm:p-6">
                 {/* Mobile / Narrow Viewport Stacked Candidate Cards (zero clipping) */}
                 <div className="space-y-4 md:hidden">
                   {shortlistedNodes.map((node) => {
@@ -472,7 +473,7 @@ export function ShortlistTray({
                 </div>
 
                 {/* Desktop Side-by-Side Comparison Matrix */}
-                <div className="hidden overflow-x-auto md:block">
+                <div className="hidden md:block">
                 <table className="w-full table-fixed border-collapse text-left">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800">

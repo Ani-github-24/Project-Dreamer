@@ -7,6 +7,12 @@ import {
   EXPANDED_SUBDOMAINS,
   EXPANDED_SUBDOMAIN_COMPARISON_META,
 } from '@/data/expandedSubdomains';
+import verifiedLeafPapersJson from '@/data/verifiedLeafPapers.json';
+
+const VERIFIED_LEAF_PAPERS = verifiedLeafPapersJson as Record<
+  string,
+  { title: string; arxivId: string; year: number }[]
+>;
 
 export const ROOT_NODE_ID = 'cs-root';
 
@@ -15,7 +21,7 @@ export interface CapstoneComparisonMeta {
   targetVenue: string;
 }
 
-export const SEED_ONTOLOGY: CSNode[] = [
+const RAW_SEED_ONTOLOGY: CSNode[] = [
   // =========================================================================
   // DEPTH 0: ROOT
   // =========================================================================
@@ -1027,6 +1033,18 @@ export const SEED_ONTOLOGY: CSNode[] = [
   ...EXPANDED_DOMAINS,
   ...EXPANDED_SUBDOMAINS,
 ];
+
+export const SEED_ONTOLOGY: CSNode[] = RAW_SEED_ONTOLOGY.map((node) => {
+  if (node.hasChildren) return node;
+  const enriched = VERIFIED_LEAF_PAPERS[node.id];
+  if (enriched && enriched.length > (node.papers?.length ?? 0)) {
+    return {
+      ...node,
+      papers: enriched,
+    };
+  }
+  return node;
+});
 
 export const CAPSTONE_COMPARISON_META: Record<string, CapstoneComparisonMeta> = {
   ...EXPANDED_COMPARISON_META,

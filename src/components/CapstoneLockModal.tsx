@@ -225,6 +225,7 @@ export function CapstoneLockModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
+          onWheel={(e) => e.stopPropagation()}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm dark:bg-black/65"
           >
             <motion.div
@@ -239,7 +240,7 @@ export function CapstoneLockModal({
               className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             >
             {/* Header */}
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+            <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
               <div className="min-w-0 flex-1">
                 <div className="mb-1.5 flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
@@ -327,7 +328,7 @@ export function CapstoneLockModal({
             </div>
 
             {/* Body */}
-            <div className="flex-1 space-y-5 overflow-y-auto p-6">
+            <div className="min-h-0 max-h-[calc(90vh-112px)] flex-1 space-y-5 overflow-y-auto overscroll-contain p-6">
               {/* Team & Lab Context Inputs (Persisted in localStorage) */}
               <section className="rounded-2xl border border-slate-200/90 bg-slate-50/80 p-4 dark:border-slate-700/80 dark:bg-slate-800/60">
                 <p className="mb-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400">

@@ -231,6 +231,7 @@ export function EngineSettingsModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsOpen(false)}
+            onWheel={(e) => e.stopPropagation()}
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4 backdrop-blur-xs dark:bg-black/65"
           >
             <motion.div
@@ -242,10 +243,10 @@ export function EngineSettingsModal({
               role="dialog"
               aria-modal="true"
               aria-label="Research Engine and BYOK Settings"
-              className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+              className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             >
               {/* Header */}
-              <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950">
                     <KeyRound className="h-4 w-4" />
@@ -270,7 +271,7 @@ export function EngineSettingsModal({
                 </button>
               </div>
 
-              <div className="space-y-5 p-6">
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-6">
                 {/* Active Mode Banner */}
                 <div className="rounded-2xl border border-slate-200/80 bg-slate-50/85 p-3.5 text-xs text-slate-600 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-300">
                   <div className="mb-1 flex items-center justify-between">

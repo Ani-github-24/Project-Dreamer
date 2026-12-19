@@ -121,10 +121,18 @@ async function main() {
         md.includes('Frontier Novelty Signal'),
         `Proposal MD for ${node.id} missing Frontier Novelty Signal`
       );
+      await assert(
+        Array.isArray(node.papers) && node.papers.length >= 3,
+        `Leaf ${node.id} expected >= 3 verified papers, got ${node.papers?.length ?? 0}`
+      );
       const novelty = computeNoveltyProfile(node, 2026);
       await assert(
         novelty.score >= 0 && novelty.score <= 100,
         `Novelty score out of bounds (${novelty.score}) for ${node.id}`
+      );
+      await assert(
+        novelty.signalBasis === 'corpus-derived',
+        `Leaf ${node.id} expected corpus-derived novelty signal, got ${novelty.signalBasis}`
       );
       const fit = computeDefaultFitRating(node);
       const fitScore = computeCompositeFitScore(fit);

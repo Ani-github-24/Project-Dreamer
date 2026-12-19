@@ -307,7 +307,7 @@ export function BlueprintDrawer({
           </div>
 
           {/* Scrollable Blueprint Body */}
-          <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-5">
             {/* 2. 2-Year Capstone Thesis Title & Core Bottleneck */}
             <section>
               <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
@@ -558,6 +558,40 @@ export function BlueprintDrawer({
                   No arXiv preprints indexed for this node yet.
                 </p>
               )}
+
+              <p className="mt-3 rounded-xl border border-slate-200/70 bg-slate-50/75 px-3 py-2 text-[10px] leading-relaxed text-slate-500 dark:border-slate-700/70 dark:bg-slate-800/50 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  Citations &amp; Copyright Attribution:
+                </span>{' '}
+                Bibliographic metadata (titles, identifiers, and years) sourced via{' '}
+                <a
+                  href="https://info.arxiv.org/help/api/index.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-slate-300 underline-offset-2 hover:text-slate-800 dark:hover:text-slate-200"
+                >
+                  arXiv API
+                </a>
+                ,{' '}
+                <a
+                  href="https://openalex.org/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-slate-300 underline-offset-2 hover:text-slate-800 dark:hover:text-slate-200"
+                >
+                  OpenAlex (CC0)
+                </a>
+                , and{' '}
+                <a
+                  href="https://www.crossref.org/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-slate-300 underline-offset-2 hover:text-slate-800 dark:hover:text-slate-200"
+                >
+                  CrossRef
+                </a>
+                . No copyrighted full-text papers are mirrored; all links resolve to upstream canonical records, with rights retained by original authors and publishers.
+              </p>
             </section>
           </div>
         </motion.aside>

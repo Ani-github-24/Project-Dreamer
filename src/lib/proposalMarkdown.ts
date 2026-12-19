@@ -100,6 +100,12 @@ export function buildCapstoneProposalMarkdown(
     lines.push('- *No arXiv preprints attached to this node yet.*');
   }
 
+  lines.push(
+    '',
+    '---',
+    '',
+    '*Citation & Metadata Attribution: Bibliographic references (titles, years, and canonical identifiers) are indexed via the [arXiv API](https://arxiv.org/), [OpenAlex (CC0)](https://openalex.org/), and [CrossRef](https://www.crossref.org/). All intellectual property rights in the cited works remain with their respective authors and publishers.*'
+  );
   lines.push('');
   return lines.join('\n');
 }

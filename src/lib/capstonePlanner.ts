@@ -432,6 +432,12 @@ export function buildCapstoneCharterMarkdown(params: {
     lines.push('- *No external preprints attached yet.*');
   }
 
+  lines.push(
+    '',
+    '---',
+    '',
+    '*Citation & Metadata Attribution: Bibliographic records (titles, publication years, and arXiv/DOI/OpenAlex links) are sourced via [arXiv API](https://arxiv.org/), [OpenAlex (CC0)](https://openalex.org/), and [CrossRef](https://www.crossref.org/). Rights remain with original authors and publishers.*'
+  );
   lines.push('');
   return lines.join('\n');
 }
