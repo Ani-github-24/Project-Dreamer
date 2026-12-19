@@ -19,6 +19,7 @@ interface CenterHubNodeProps {
   canAscend: boolean;
   isExpanding: boolean;
   entryOffset: { x: number; y: number };
+  anchoredAtOrigin?: boolean;
   onAscend: () => void;
   onInspectBlueprint?: (nodeId: string) => void;
   onExpandNode?: (nodeId: string) => void;
@@ -31,6 +32,7 @@ export function CenterHubNode({
   canAscend,
   isExpanding,
   entryOffset,
+  anchoredAtOrigin = false,
   onAscend,
   onInspectBlueprint,
   onExpandNode,
@@ -50,7 +52,7 @@ export function CenterHubNode({
       animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
       exit={{ scale: 0.82, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-      style={{ left: '50%', top: '50%' }}
+      style={anchoredAtOrigin ? { left: 0, top: 0 } : { left: '50%', top: '50%' }}
       className="pointer-events-none absolute z-20"
     >
       <div className="-translate-x-1/2 -translate-y-1/2">
@@ -194,6 +196,7 @@ interface SatelliteNodeProps {
   index: number;
   isDimmed: boolean;
   isKeyboardFocused: boolean;
+  anchoredAtOrigin?: boolean;
   onSelect: (nodeId: string, originPoint: OrbitalPoint) => void;
   onHover: (nodeId: string | null) => void;
 }
@@ -205,6 +208,7 @@ export function SatelliteNode({
   index,
   isDimmed,
   isKeyboardFocused,
+  anchoredAtOrigin = false,
   onSelect,
   onHover,
 }: SatelliteNodeProps) {
@@ -229,9 +233,9 @@ export function SatelliteNode({
         type: 'spring',
         stiffness: 260,
         damping: 26,
-        delay: index * 0.025,
+        delay: Math.min(index * 0.014, 0.35),
       }}
-      style={{ left: '50%', top: '50%' }}
+      style={anchoredAtOrigin ? { left: 0, top: 0 } : { left: '50%', top: '50%' }}
       className="pointer-events-none absolute z-10"
     >
       <div className="-translate-x-1/2 -translate-y-1/2">

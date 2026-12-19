@@ -11,7 +11,11 @@ import {
   computeDefaultFitRating,
   createInitialLockedCapstone,
 } from '../src/lib/capstonePlanner';
-import { computeSeededOrbitalPositions } from '../src/lib/orbitalLayout';
+import {
+  computeFitZoom,
+  computeOrbitalLayout,
+  computeSeededOrbitalPositions,
+} from '../src/lib/orbitalLayout';
 import {
   buildSemanticIndex,
   searchNodesSemantic,
@@ -28,7 +32,7 @@ async function assert(condition: boolean, message: string): Promise<void> {
 }
 
 async function main() {
-  console.log('1. Checking SQLite ontology seed across all 7 domains...');
+  console.log('1. Checking SQLite ontology seed across all 57 domains...');
   const allRows = await prisma.cSNode.findMany({
     orderBy: [{ depth: 'asc' }, { label: 'asc' }],
   });
@@ -36,10 +40,28 @@ async function main() {
   const byId = new Map(nodes.map((n) => [n.id, n]));
 
   const depth1Domains = nodes.filter((n) => n.depth === 1);
-  await assert(nodes.length >= 59, `Expected >= 59 nodes, found ${nodes.length}`);
+  await assert(nodes.length >= 209, `Expected >= 209 nodes, found ${nodes.length}`);
   await assert(
-    depth1Domains.length === 7,
-    `Expected 7 top-level domains, found ${depth1Domains.length}`
+    depth1Domains.length === 57,
+    `Expected 57 top-level domains, found ${depth1Domains.length}`
+  );
+
+  // Verify multi-ring root orbital layout and fit-zoom math
+  const rootLayout = computeOrbitalLayout(
+    depth1Domains.map((d) => d.id),
+    { width: 1280, height: 760 }
+  );
+  await assert(
+    rootLayout.ringRadii.length >= 4,
+    `Expected multi-ring root layout (>= 4 rings), got ${rootLayout.ringRadii.length}`
+  );
+  const rootFitZoom = computeFitZoom(rootLayout.maxRadius, {
+    width: 1280,
+    height: 760,
+  });
+  await assert(
+    rootFitZoom > 0.3 && rootFitZoom <= 1,
+    `Invalid root fitZoom: ${rootFitZoom}`
   );
 
   let leafCount = 0;
@@ -146,7 +168,7 @@ async function main() {
     stats: { totalNodes: number; domainCount: number };
   };
   await assert(healthRes.status === 200 && healthJson.ok, 'GET /api/expand health failed');
-  await assert(healthJson.stats.domainCount === 7, 'Health stats domainCount !== 7');
+  await assert(healthJson.stats.domainCount === 57, 'Health stats domainCount !== 57');
   console.log(`   OK: health status 200, stats=${JSON.stringify(healthJson.stats)}`);
 
   console.log('3. Checking cache-hit behavior on already-expanded branch (hw-display)...');

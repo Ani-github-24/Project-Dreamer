@@ -2,12 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, X } from 'lucide-react';
+import {
+  AlertCircle,
+  LocateFixed,
+  Maximize2,
+  Minus,
+  Plus,
+  X,
+} from 'lucide-react';
 import type { CSNode, NodeCategory } from '@/types/taxonomy';
 import { ROOT_NODE_ID, SEED_ONTOLOGY } from '@/data/seedOntology';
 import {
   computeBaseOrbitRadius,
-  computeSeededOrbitalPositions,
+  computeFitZoom,
+  computeOrbitalLayout,
   type OrbitalPoint,
 } from '@/lib/orbitalLayout';
 import { CATEGORY_THEMES } from '@/lib/categoryStyles';
@@ -55,7 +63,12 @@ export function OrbitalCanvas({
     initialNodes.length > 0 ? initialNodes : SEED_ONTOLOGY;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const expandingRef = useRef<string | null>(null);
+  const hasUserAdjustedViewportRef = useRef(false);
+  const suppressClickUntilRef = useRef(0);
   const [stageSize, setStageSize] = useState({ width: 1280, height: 760 });
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState<number>(1);
+  const [isPanning, setIsPanning] = useState(false);
   const [nodesList, setNodesList] = useState<CSNode[]>(safeInitialNodes);
   const [activeNodeId, setActiveNodeId] = useState<string>(ROOT_NODE_ID);
   const [entryOffset, setEntryOffset] = useState<{ x: number; y: number }>({
@@ -235,14 +248,28 @@ export function OrbitalCanvas({
     [childrenNodes.length, stageSize]
   );
 
-  const satellitePositions = useMemo(
+  const orbitalLayout = useMemo(
     () =>
-      computeSeededOrbitalPositions(
+      computeOrbitalLayout(
         childrenNodes.map((node) => node.id),
         stageSize
       ),
     [childrenNodes, stageSize]
   );
+
+  const satellitePositions = orbitalLayout.points;
+  const fitZoom = useMemo(
+    () => computeFitZoom(orbitalLayout.maxRadius, stageSize),
+    [orbitalLayout.maxRadius, stageSize]
+  );
+  const worldExtent = Math.max(1200, Math.ceil(orbitalLayout.maxRadius + 320));
+
+  // Auto-fit large multi-ring constellations until user manually zooms/pans on the active node
+  useEffect(() => {
+    if (hasUserAdjustedViewportRef.current) return;
+    setPan({ x: 0, y: 0 });
+    setZoom(childrenNodes.length > 9 ? fitZoom : 1);
+  }, [activeNode.id, childrenNodes.length, fitZoom]);
 
   // Dual-mode recursive expansion: full-stack /api/expand when available (without BYOK override),
   // or pure browser OpenAlex/CrossRef + BYOK LLM + IndexedDB cache on GitHub Pages.
@@ -330,11 +357,14 @@ export function OrbitalCanvas({
 
   const navigateToNode = useCallback(
     (nodeId: string, originPoint?: OrbitalPoint) => {
+      if (Date.now() < suppressClickUntilRef.current) return;
       const target = getLiveNode(nodeId);
       if (!target) {
         setExpandError(`Node "${nodeId}" is not available in the current graph.`);
         return;
       }
+      hasUserAdjustedViewportRef.current = false;
+      setPan({ x: 0, y: 0 });
       setEntryOffset(
         originPoint ? { x: originPoint.x, y: originPoint.y } : { x: 0, y: 0 }
       );
@@ -615,8 +645,99 @@ export function OrbitalCanvas({
     [nodesList]
   );
 
+  const handleZoomBy = useCallback((delta: number) => {
+    hasUserAdjustedViewportRef.current = true;
+    setZoom((prev) => Math.max(0.28, Math.min(1.85, Number((prev + delta).toFixed(2)))));
+  }, []);
+
+  const handleFitMap = useCallback(() => {
+    hasUserAdjustedViewportRef.current = false;
+    setPan({ x: 0, y: 0 });
+    setZoom(childrenNodes.length > 9 ? fitZoom : 1);
+  }, [childrenNodes.length, fitZoom]);
+
+  const handleRecenterMap = useCallback(() => {
+    hasUserAdjustedViewportRef.current = true;
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const handleStageWheel = useCallback(
+    (event: React.WheelEvent<HTMLElement>) => {
+      const el = stageRef.current;
+      if (!el) return;
+      event.preventDefault();
+      hasUserAdjustedViewportRef.current = true;
+
+      const rect = el.getBoundingClientRect();
+      const pointerX = event.clientX - (rect.left + rect.width / 2);
+      const pointerY = event.clientY - (rect.top + rect.height / 2);
+      const scaleFactor = event.deltaY < 0 ? 1.1 : 0.9;
+
+      setZoom((prevZoom) => {
+        const nextZoom = Math.max(
+          0.28,
+          Math.min(1.85, Number((prevZoom * scaleFactor).toFixed(3)))
+        );
+        if (nextZoom === prevZoom) return prevZoom;
+
+        setPan((prevPan) => {
+          const worldX = (pointerX - prevPan.x) / prevZoom;
+          const worldY = (pointerY - prevPan.y) / prevZoom;
+          return {
+            x: pointerX - worldX * nextZoom,
+            y: pointerY - worldY * nextZoom,
+          };
+        });
+        return nextZoom;
+      });
+    },
+    []
+  );
+
+  const handleStagePointerDown = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const originPanX = pan.x;
+      const originPanY = pan.y;
+      let moved = false;
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) > 5) {
+          moved = true;
+          hasUserAdjustedViewportRef.current = true;
+          setIsPanning(true);
+        }
+        if (moved) {
+          setPan({ x: originPanX + dx, y: originPanY + dy });
+        }
+      };
+
+      const onPointerUp = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        if (moved) {
+          suppressClickUntilRef.current = Date.now() + 90;
+        }
+        setIsPanning(false);
+      };
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+    },
+    [pan.x, pan.y]
+  );
+
   return (
-    <div className="dreamer-dot-grid relative flex h-screen w-screen overflow-hidden">
+    <div
+      style={{ backgroundPosition: `${pan.x}px ${pan.y}px` }}
+      className="dreamer-dot-grid relative flex h-screen w-screen overflow-hidden"
+    >
       {/* Main Orbital Workspace: smoothly yields 480px on desktop when BlueprintDrawer opens */}
       <div
         className={`relative flex h-full min-w-0 flex-1 flex-col transition-[padding] duration-300 ease-out ${
@@ -663,7 +784,11 @@ export function OrbitalCanvas({
           />
 
           <div className="hidden items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 px-3 py-1 text-[11px] text-slate-500 shadow-2xs backdrop-blur-md xl:flex">
-            <span>Click any orbiting node to drill or inspect</span>
+            <span className="font-semibold text-slate-700">
+              {childrenNodes.length} {activeNode.id === ROOT_NODE_ID ? 'domains' : 'nodes'}
+            </span>
+            <span className="text-slate-300">•</span>
+            <span>Drag to pan · Scroll to zoom</span>
             <span className="text-slate-300">•</span>
             <span>
               <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
@@ -671,6 +796,64 @@ export function OrbitalCanvas({
               </kbd>{' '}
               search
             </span>
+          </div>
+        </div>
+
+        {/* Floating Map Pan & Zoom Controls */}
+        <div className="pointer-events-none absolute top-24 right-4 z-30 sm:right-6">
+          <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/85 p-1 text-slate-600 shadow-sm backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => handleZoomBy(-0.15)}
+              title="Zoom out"
+              aria-label="Zoom out"
+              className="rounded-full p-1.5 transition hover:bg-slate-100 hover:text-slate-950"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                hasUserAdjustedViewportRef.current = true;
+                setPan({ x: 0, y: 0 });
+                setZoom((prev) => (Math.abs(prev - 1) < 0.04 ? fitZoom : 1));
+              }}
+              title="Toggle 100% / Fit zoom"
+              className="min-w-[44px] rounded-full px-1.5 py-1 font-mono text-[10px] font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => handleZoomBy(0.15)}
+              title="Zoom in"
+              aria-label="Zoom in"
+              className="rounded-full p-1.5 transition hover:bg-slate-100 hover:text-slate-950"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+            <button
+              type="button"
+              onClick={handleFitMap}
+              title="Fit all orbital rings in view"
+              aria-label="Fit map"
+              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold transition hover:bg-slate-100 hover:text-slate-950"
+            >
+              <Maximize2 className="h-3 w-3" />
+              <span className="hidden sm:inline">Fit</span>
+            </button>
+            {(Math.abs(pan.x) > 8 || Math.abs(pan.y) > 8) && (
+              <button
+                type="button"
+                onClick={handleRecenterMap}
+                title="Recenter on hub node"
+                aria-label="Recenter map"
+                className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white transition hover:bg-slate-800"
+              >
+                <LocateFixed className="h-3 w-3" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -699,148 +882,176 @@ export function OrbitalCanvas({
           )}
         </AnimatePresence>
 
-        {/* Main Concentric Radial Orbital Stage */}
+        {/* Main Concentric Radial Orbital Stage (pannable & zoomable world space) */}
         <main
           ref={stageRef}
-          className="relative flex-1 overflow-hidden"
+          onWheel={handleStageWheel}
+          onPointerDown={handleStagePointerDown}
+          className={`relative flex-1 touch-none select-none overflow-hidden ${
+            isPanning ? 'cursor-grabbing' : 'cursor-grab'
+          }`}
           aria-label="Recursive Computer Science Radial Orbital Explorer"
         >
-          <svg
-            className="pointer-events-none absolute inset-0 h-full w-full"
-            viewBox={`${-stageSize.width / 2} ${-stageSize.height / 2} ${stageSize.width} ${stageSize.height}`}
-            aria-hidden="true"
+          <div
+            style={{
+              left: '50%',
+              top: '50%',
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+              transformOrigin: '0 0',
+              transition: isPanning
+                ? 'none'
+                : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+            className="pointer-events-none absolute h-0 w-0"
           >
-            <defs>
-              <radialGradient id="center-cyan-emerald-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.14" />
-                <stop offset="48%" stopColor="#10B981" stopOpacity="0.08" />
-                <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
-              </radialGradient>
-            </defs>
+            <svg
+              width={worldExtent * 2}
+              height={worldExtent * 2}
+              style={{
+                left: -worldExtent,
+                top: -worldExtent,
+              }}
+              className="pointer-events-none absolute overflow-visible"
+              viewBox={`${-worldExtent} ${-worldExtent} ${worldExtent * 2} ${worldExtent * 2}`}
+              aria-hidden="true"
+            >
+              <defs>
+                <radialGradient id="center-cyan-emerald-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.14" />
+                  <stop offset="48%" stopColor="#10B981" stopOpacity="0.08" />
+                  <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
+                </radialGradient>
+              </defs>
 
-            <circle
-              cx={0}
-              cy={0}
-              r={baseOrbitRadius * 1.15}
-              fill="url(#center-cyan-emerald-glow)"
-            />
+              <circle
+                cx={0}
+                cy={0}
+                r={Math.max(baseOrbitRadius * 1.15, orbitalLayout.maxRadius * 1.12)}
+                fill="url(#center-cyan-emerald-glow)"
+              />
 
-            <circle
-              cx={0}
-              cy={0}
-              r={baseOrbitRadius * 0.58}
-              fill="none"
-              stroke="rgba(148, 163, 184, 0.22)"
-              strokeWidth={1}
-            />
+              <circle
+                cx={0}
+                cy={0}
+                r={baseOrbitRadius * 0.58}
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.22)"
+                strokeWidth={1}
+              />
 
-            <circle
-              cx={0}
-              cy={0}
-              r={baseOrbitRadius}
-              fill="none"
-              stroke="rgba(148, 163, 184, 0.28)"
-              strokeWidth={1}
-              strokeDasharray="4 6"
-            />
+              {orbitalLayout.ringRadii.map((ringR, rIdx) => (
+                <circle
+                  key={`ring-track-${rIdx}`}
+                  cx={0}
+                  cy={0}
+                  r={ringR}
+                  fill="none"
+                  stroke="rgba(148, 163, 184, 0.28)"
+                  strokeWidth={1.1}
+                  strokeDasharray="4 6"
+                />
+              ))}
 
-            <motion.circle
-              cx={0}
-              cy={0}
-              r={baseOrbitRadius * 1.24}
-              fill="none"
-              stroke="rgba(148, 163, 184, 0.18)"
-              strokeWidth={1}
-              strokeDasharray="2 10"
-              animate={{ rotate: 360 }}
-              transition={{ duration: 120, repeat: Infinity, ease: 'linear' }}
-              style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
-            />
+              <motion.circle
+                cx={0}
+                cy={0}
+                r={Math.max(baseOrbitRadius * 1.24, orbitalLayout.maxRadius + 95)}
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.18)"
+                strokeWidth={1}
+                strokeDasharray="2 10"
+                animate={{ rotate: 360 }}
+                transition={{ duration: 120, repeat: Infinity, ease: 'linear' }}
+                style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+              />
+
+              <AnimatePresence>
+                {childrenNodes.map((child, idx) => {
+                  const point = satellitePositions[idx];
+                  if (!point) return null;
+
+                  const childTheme = CATEGORY_THEMES[child.category];
+                  const isHighlighted =
+                    hoveredNodeId === child.id || focusedSatelliteIndex === idx;
+                  const isDimmed =
+                    effectiveHighlightCategory !== null &&
+                    child.category !== effectiveHighlightCategory;
+
+                  return (
+                    <motion.line
+                      key={`connector-${activeNode.id}-${child.id}`}
+                      x1={0}
+                      y1={0}
+                      x2={point.x}
+                      y2={point.y}
+                      initial={{ pathLength: 0, opacity: 0 }}
+                      animate={{
+                        pathLength: 1,
+                        opacity: isDimmed ? 0.18 : isHighlighted ? 0.95 : 0.72,
+                      }}
+                      exit={{ opacity: 0 }}
+                      transition={{
+                        type: 'spring',
+                        stiffness: 260,
+                        damping: 26,
+                        delay: Math.min(idx * 0.012, 0.3),
+                      }}
+                      stroke={
+                        isHighlighted
+                          ? childTheme.accentHex
+                          : childTheme.connectorStroke
+                      }
+                      strokeWidth={isHighlighted ? 2.2 : 1.25}
+                      strokeDasharray={child.hasChildren ? undefined : '4 4'}
+                    />
+                  );
+                })}
+              </AnimatePresence>
+            </svg>
+
+            <AnimatePresence mode="wait">
+              <CenterHubNode
+                key={activeNode.id}
+                node={activeNode}
+                childCount={childrenNodes.length}
+                canAscend={canAscendActive}
+                isExpanding={isCenterExpanding}
+                entryOffset={entryOffset}
+                anchoredAtOrigin
+                onAscend={handleStepUp}
+                onInspectBlueprint={handleInspectBlueprint}
+                onExpandNode={(id) => void expandNodeRecursively(id)}
+                onHover={setHoveredNodeId}
+              />
+            </AnimatePresence>
 
             <AnimatePresence>
               {childrenNodes.map((child, idx) => {
                 const point = satellitePositions[idx];
                 if (!point) return null;
 
-                const childTheme = CATEGORY_THEMES[child.category];
-                const isHighlighted =
-                  hoveredNodeId === child.id || focusedSatelliteIndex === idx;
+                const childSubCount = getLiveChildren(child.id).length;
                 const isDimmed =
                   effectiveHighlightCategory !== null &&
                   child.category !== effectiveHighlightCategory;
 
                 return (
-                  <motion.line
-                    key={`connector-${activeNode.id}-${child.id}`}
-                    x1={0}
-                    y1={0}
-                    x2={point.x}
-                    y2={point.y}
-                    initial={{ pathLength: 0, opacity: 0 }}
-                    animate={{
-                      pathLength: 1,
-                      opacity: isDimmed ? 0.18 : isHighlighted ? 0.95 : 0.72,
-                    }}
-                    exit={{ opacity: 0 }}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 260,
-                      damping: 26,
-                      delay: idx * 0.02,
-                    }}
-                    stroke={
-                      isHighlighted
-                        ? childTheme.accentHex
-                        : childTheme.connectorStroke
-                    }
-                    strokeWidth={isHighlighted ? 2 : 1.25}
-                    strokeDasharray={child.hasChildren ? undefined : '4 4'}
+                  <SatelliteNode
+                    key={`${activeNode.id}-${child.id}`}
+                    node={child}
+                    point={point}
+                    childCount={childSubCount}
+                    index={idx}
+                    isDimmed={isDimmed}
+                    isKeyboardFocused={focusedSatelliteIndex === idx}
+                    anchoredAtOrigin
+                    onSelect={navigateToNode}
+                    onHover={setHoveredNodeId}
                   />
                 );
               })}
             </AnimatePresence>
-          </svg>
-
-          <AnimatePresence mode="wait">
-            <CenterHubNode
-              key={activeNode.id}
-              node={activeNode}
-              childCount={childrenNodes.length}
-              canAscend={canAscendActive}
-              isExpanding={isCenterExpanding}
-              entryOffset={entryOffset}
-              onAscend={handleStepUp}
-              onInspectBlueprint={handleInspectBlueprint}
-              onExpandNode={(id) => void expandNodeRecursively(id)}
-              onHover={setHoveredNodeId}
-            />
-          </AnimatePresence>
-
-          <AnimatePresence>
-            {childrenNodes.map((child, idx) => {
-              const point = satellitePositions[idx];
-              if (!point) return null;
-
-              const childSubCount = getLiveChildren(child.id).length;
-              const isDimmed =
-                effectiveHighlightCategory !== null &&
-                child.category !== effectiveHighlightCategory;
-
-              return (
-                <SatelliteNode
-                  key={`${activeNode.id}-${child.id}`}
-                  node={child}
-                  point={point}
-                  childCount={childSubCount}
-                  index={idx}
-                  isDimmed={isDimmed}
-                  isKeyboardFocused={focusedSatelliteIndex === idx}
-                  onSelect={navigateToNode}
-                  onHover={setHoveredNodeId}
-                />
-              );
-            })}
-          </AnimatePresence>
+          </div>
         </main>
 
         {/* Bottom HUD Row: Persistent 3-Slot Shortlist Tray + Focus Preview Bar */}

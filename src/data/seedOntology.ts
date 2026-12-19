@@ -1,4 +1,8 @@
 import type { CSNode } from '@/types/taxonomy';
+import {
+  EXPANDED_COMPARISON_META,
+  EXPANDED_DOMAINS,
+} from '@/data/expandedDomains';
 
 export const ROOT_NODE_ID = 'cs-root';
 
@@ -19,7 +23,7 @@ export const SEED_ONTOLOGY: CSNode[] = [
     depth: 0,
     hasChildren: true,
     summary:
-      'Recursive 7-domain research ontology spanning physical silicon, post-silicon substrates, systems, compilers, crypto, networks, and spatial computing.',
+      'Recursive 57-domain research ontology spanning physical silicon, post-silicon substrates, AI safety, quantum, robotics, systems, compilers, crypto, networks, and spatial computing.',
   },
 
   // =========================================================================
@@ -1016,9 +1020,11 @@ export const SEED_ONTOLOGY: CSNode[] = [
       },
     ],
   },
+  ...EXPANDED_DOMAINS,
 ];
 
 export const CAPSTONE_COMPARISON_META: Record<string, CapstoneComparisonMeta> = {
+  ...EXPANDED_COMPARISON_META,
   'oled-backplane-tcon': {
     hardwareRequirements: 'FPGA Dev Board (Lattice/Xilinx) + Logic Analyzer',
     targetVenue: 'IEEE JSSC / SID Display Week',
