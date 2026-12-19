@@ -1,3 +1,5 @@
+import type { DomainClusterMeta } from '@/data/domainClusters';
+
 export interface OrbitalPoint {
   id: string;
   x: number;
@@ -5,6 +7,9 @@ export interface OrbitalPoint {
   radius: number;
   angleRad: number;
   ringIndex?: number;
+  clusterId?: string;
+  clusterCx?: number;
+  clusterCy?: number;
 }
 
 export interface OrbitalStageBounds {
@@ -12,10 +17,22 @@ export interface OrbitalStageBounds {
   height: number;
 }
 
+export interface OrbitalClusterCloud {
+  cluster: DomainClusterMeta;
+  cx: number;
+  cy: number;
+  clusterAngle: number;
+  cloudRadius: number;
+  labelX: number;
+  labelY: number;
+  nodeIds: string[];
+}
+
 export interface OrbitalLayoutResult {
   points: OrbitalPoint[];
   ringRadii: number[];
   maxRadius: number;
+  clusterClouds: OrbitalClusterCloud[];
 }
 
 const MAX_JITTER_DEG = 8;
@@ -23,6 +40,7 @@ const MIN_RADIUS_PX = 260;
 const MAX_SINGLE_RING_RADIUS_PX = 325;
 const MULTI_RING_BASE_RADIUS_PX = 300;
 const MULTI_RING_STEP_PX = 195;
+const CLUSTER_MACRO_RING_RADIUS_PX = 960;
 const CHILD_CARD_DIAMETER = 140;
 const MIN_SIBLING_CENTER_GAP = CHILD_CARD_DIAMETER + 18; // 158px guarantees >= 18px physical card clearance
 
@@ -60,7 +78,7 @@ export function computeBaseOrbitRadius(
   }
 
   const countFactor = clamp((childCount - 2) / 7, 0, 1);
-  const idealRadius = 272 + countFactor * 42; // 272px..314px
+  const idealRadius = 272 + countFactor * 42;
 
   const safeW = bounds.width > 0 ? bounds.width : 1280;
   const safeH = bounds.height > 0 ? bounds.height : 840;
@@ -84,7 +102,7 @@ export function computeBaseOrbitRadius(
 }
 
 /**
- * Computes an auto-fit zoom factor so large multi-ring constellations fit inside the viewport.
+ * Computes an auto-fit zoom factor so large constellations or clustered clouds fit cleanly.
  */
 export function computeFitZoom(
   maxRadius: number,
@@ -93,10 +111,33 @@ export function computeFitZoom(
   if (maxRadius <= 340) return 1;
   const safeW = bounds.width > 0 ? bounds.width : 1280;
   const safeH = bounds.height > 0 ? bounds.height : 760;
-  const worldSpan = (maxRadius + CHILD_CARD_DIAMETER / 2 + 44) * 2;
-  const fitX = Math.max(320, safeW - 64) / worldSpan;
-  const fitY = Math.max(280, safeH - 48) / worldSpan;
-  return clamp(Number(Math.min(fitX, fitY).toFixed(2)), 0.34, 1);
+  const worldSpan = (maxRadius + CHILD_CARD_DIAMETER / 2 + 64) * 2;
+  const fitX = Math.max(320, safeW - 72) / worldSpan;
+  const fitY = Math.max(280, safeH - 64) / worldSpan;
+  return clamp(Number(Math.min(fitX, fitY).toFixed(2)), 0.24, 1);
+}
+
+/**
+ * Computes camera pan & zoom that centers and zooms smoothly onto one colored cluster cloud.
+ */
+export function computeClusterFocusViewport(
+  cloud: OrbitalClusterCloud,
+  bounds: OrbitalStageBounds
+): { pan: { x: number; y: number }; zoom: number } {
+  const safeW = bounds.width > 0 ? bounds.width : 1280;
+  const safeH = bounds.height > 0 ? bounds.height : 760;
+  const cloudDiameter = cloud.cloudRadius * 2 + 76;
+  const fitX = Math.max(320, safeW - 90) / cloudDiameter;
+  const fitY = Math.max(280, safeH - 110) / cloudDiameter;
+  const zoom = clamp(Number(Math.min(fitX, fitY).toFixed(2)), 0.55, 1.05);
+
+  return {
+    zoom,
+    pan: {
+      x: -cloud.cx * zoom,
+      y: -cloud.cy * zoom,
+    },
+  };
 }
 
 function allocateNodesAcrossRings(totalNodes: number): {
@@ -115,7 +156,6 @@ function allocateNodesAcrossRings(totalNodes: number): {
     sumCap += cap;
   }
 
-  // Proportional distribution so inner & outer rings look organically balanced
   const ringCounts = caps.map((cap) =>
     Math.min(cap, Math.max(1, Math.round((cap * totalNodes) / sumCap)))
   );
@@ -145,19 +185,152 @@ function allocateNodesAcrossRings(totalNodes: number): {
   return { ringRadii, ringCounts };
 }
 
+function layoutClusteredConstellation(
+  nodeIds: string[],
+  clusterLookup: (id: string) => DomainClusterMeta | undefined
+): OrbitalLayoutResult | null {
+  const grouped = new Map<
+    string,
+    { cluster: DomainClusterMeta; ids: string[] }
+  >();
+  const unmappedIds: string[] = [];
+
+  for (const id of nodeIds) {
+    const cluster = clusterLookup(id);
+    if (!cluster) {
+      unmappedIds.push(id);
+      continue;
+    }
+    const bucket = grouped.get(cluster.id);
+    if (bucket) {
+      bucket.ids.push(id);
+    } else {
+      grouped.set(cluster.id, { cluster, ids: [id] });
+    }
+  }
+
+  const clusterGroups = Array.from(grouped.values());
+  if (clusterGroups.length < 2) return null;
+
+  // Spread any unmapped nodes evenly into existing clusters if ever present
+  unmappedIds.forEach((id, idx) => {
+    clusterGroups[idx % clusterGroups.length].ids.push(id);
+  });
+
+  const kCount = clusterGroups.length;
+  const macroStep = (Math.PI * 2) / kCount;
+  const macroRadius = Math.max(
+    CLUSTER_MACRO_RING_RADIUS_PX,
+    kCount >= 7 ? 960 : 840
+  );
+
+  const points: OrbitalPoint[] = [];
+  const clusterClouds: OrbitalClusterCloud[] = [];
+  let maxExtent = macroRadius;
+
+  clusterGroups.forEach((group, clusterIdx) => {
+    const clusterAngle = -Math.PI / 2 + clusterIdx * macroStep;
+    const cx = Math.cos(clusterAngle) * macroRadius;
+    const cy = Math.sin(clusterAngle) * macroRadius;
+    const m = group.ids.length;
+
+    const hasCenterNode = m >= 8;
+    const ringNodesCount = hasCenterNode ? m - 1 : m;
+    const minLocalRing =
+      ringNodesCount > 1
+        ? MIN_SIBLING_CENTER_GAP / (2 * Math.sin(Math.PI / ringNodesCount)) + 18
+        : 0;
+    const localRadius = clamp(Math.max(hasCenterNode ? 236 : 206, minLocalRing), 195, 278);
+
+    group.ids.forEach((id, localIdx) => {
+      if (hasCenterNode && localIdx === 0) {
+        const jx = (hashToUnit(`${id}:cx`) * 2 - 1) * 10;
+        const jy = (hashToUnit(`${id}:cy`) * 2 - 1) * 10;
+        const px = cx + jx;
+        const py = cy + jy;
+        points.push({
+          id,
+          x: px,
+          y: py,
+          radius: Math.hypot(px, py),
+          angleRad: Math.atan2(py, px),
+          ringIndex: clusterIdx,
+          clusterId: group.cluster.id,
+          clusterCx: cx,
+          clusterCy: cy,
+        });
+        return;
+      }
+
+      const slotIdx = hasCenterNode ? localIdx - 1 : localIdx;
+      const slotStep = (Math.PI * 2) / Math.max(1, ringNodesCount);
+      const maxJitterRad = (5 * Math.PI) / 180;
+      const angleJitter = (hashToUnit(`${id}:angle`) * 2 - 1) * maxJitterRad;
+      const radiusJitter = (hashToUnit(`${id}:radius`) * 2 - 1) * 8;
+      const rLocal = localRadius + radiusJitter;
+      const thetaLocal =
+        clusterAngle + Math.PI + slotIdx * slotStep + angleJitter;
+
+      const px = cx + Math.cos(thetaLocal) * rLocal;
+      const py = cy + Math.sin(thetaLocal) * rLocal;
+      const distFromOrigin = Math.hypot(px, py);
+      maxExtent = Math.max(maxExtent, distFromOrigin);
+
+      points.push({
+        id,
+        x: px,
+        y: py,
+        radius: distFromOrigin,
+        angleRad: Math.atan2(py, px),
+        ringIndex: clusterIdx,
+        clusterId: group.cluster.id,
+        clusterCx: cx,
+        clusterCy: cy,
+      });
+    });
+
+    const cloudRadius = localRadius + 114;
+    const labelDist = cloudRadius + 28;
+    const labelX = cx + Math.cos(clusterAngle) * labelDist;
+    const labelY = cy + Math.sin(clusterAngle) * labelDist;
+    maxExtent = Math.max(maxExtent, Math.hypot(labelX, labelY) + 40);
+
+    clusterClouds.push({
+      cluster: group.cluster,
+      cx,
+      cy,
+      clusterAngle,
+      cloudRadius,
+      labelX,
+      labelY,
+      nodeIds: group.ids,
+    });
+  });
+
+  enforceMinimumSiblingSpacing(points);
+
+  return {
+    points,
+    ringRadii: [macroRadius],
+    maxRadius: maxExtent,
+    clusterClouds,
+  };
+}
+
 /**
  * Places child nodes around (0, 0) using polar coordinates (r, theta):
  * - <= 9 children: classic single concentric ring (260px..325px)
- * - >= 10 children: concentric multi-ring galaxy layout with staggered angles
- * - Deterministic seeded jitter + pairwise zero-overlap relaxation guard
+ * - >= 10 children with clusterLookup: 7 colored cluster constellations around (0, 0)
+ * - >= 10 children without clusters: multi-ring galaxy layout
  */
 export function computeOrbitalLayout(
   nodeIds: string[],
-  bounds: OrbitalStageBounds
+  bounds: OrbitalStageBounds,
+  clusterLookup?: (id: string) => DomainClusterMeta | undefined
 ): OrbitalLayoutResult {
   const count = nodeIds.length;
   if (count === 0) {
-    return { points: [], ringRadii: [], maxRadius: 0 };
+    return { points: [], ringRadii: [], maxRadius: 0, clusterClouds: [] };
   }
 
   // Single-ring mode for <= 9 children
@@ -197,10 +370,17 @@ export function computeOrbitalLayout(
       points,
       ringRadii: [baseRadius],
       maxRadius,
+      clusterClouds: [],
     };
   }
 
-  // Multi-ring galaxy mode for 10+ children (e.g., 57 top-level CS domains)
+  // Clustered Colored Cloud mode when cluster metadata applies (e.g. 57 root CS domains)
+  if (clusterLookup) {
+    const clustered = layoutClusteredConstellation(nodeIds, clusterLookup);
+    if (clustered) return clustered;
+  }
+
+  // Fallback unclustered multi-ring galaxy mode for 10+ children
   const { ringRadii, ringCounts } = allocateNodesAcrossRings(count);
   const points: OrbitalPoint[] = [];
   let cursor = 0;
@@ -209,7 +389,6 @@ export function computeOrbitalLayout(
     const ringCount = ringCounts[ringIdx];
     const ringRadius = ringRadii[ringIdx];
     const step = (Math.PI * 2) / ringCount;
-    // Stagger alternate rings by half-step + golden offset so radial connectors weave cleanly
     const startAngle =
       -Math.PI / 2 + (ringIdx % 2 === 1 ? step / 2 : 0) + ringIdx * 0.21;
     const maxJitterRad = ((ringCount > 14 ? 4.2 : 5.8) * Math.PI) / 180;
@@ -249,6 +428,7 @@ export function computeOrbitalLayout(
     points,
     ringRadii,
     maxRadius,
+    clusterClouds: [],
   };
 }
 
@@ -267,21 +447,17 @@ function enforceMinimumSiblingSpacing(points: OrbitalPoint[]): void {
 
         if (dist < MIN_SIBLING_CENTER_GAP) {
           adjusted = true;
-          if ((a.ringIndex ?? 0) === (b.ringIndex ?? 0)) {
-            const pushAngle = 0.04;
-            a.angleRad -= pushAngle;
-            b.angleRad += pushAngle;
-            a.x = Math.cos(a.angleRad) * a.radius;
-            a.y = Math.sin(a.angleRad) * a.radius;
-            b.x = Math.cos(b.angleRad) * b.radius;
-            b.y = Math.sin(b.angleRad) * b.radius;
-          } else {
-            // Radial separation fallback if different rings ever drift close
-            const outer = a.radius >= b.radius ? a : b;
-            outer.radius += 12;
-            outer.x = Math.cos(outer.angleRad) * outer.radius;
-            outer.y = Math.sin(outer.angleRad) * outer.radius;
-          }
+          const pushDist = (MIN_SIBLING_CENTER_GAP - dist) / 2 + 4;
+          const nx = dist > 0.01 ? dx / dist : 1;
+          const ny = dist > 0.01 ? dy / dist : 0;
+          a.x -= nx * pushDist;
+          a.y -= ny * pushDist;
+          b.x += nx * pushDist;
+          b.y += ny * pushDist;
+          a.radius = Math.hypot(a.x, a.y);
+          a.angleRad = Math.atan2(a.y, a.x);
+          b.radius = Math.hypot(b.x, b.y);
+          b.angleRad = Math.atan2(b.y, b.x);
         }
       }
     }
@@ -291,7 +467,8 @@ function enforceMinimumSiblingSpacing(points: OrbitalPoint[]): void {
 
 export function computeSeededOrbitalPositions(
   nodeIds: string[],
-  bounds: OrbitalStageBounds
+  bounds: OrbitalStageBounds,
+  clusterLookup?: (id: string) => DomainClusterMeta | undefined
 ): OrbitalPoint[] {
-  return computeOrbitalLayout(nodeIds, bounds).points;
+  return computeOrbitalLayout(nodeIds, bounds, clusterLookup).points;
 }

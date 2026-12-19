@@ -13,7 +13,12 @@ import {
 import type { CSNode, NodeCategory } from '@/types/taxonomy';
 import { ROOT_NODE_ID, SEED_ONTOLOGY } from '@/data/seedOntology';
 import {
+  getClusterForDomain,
+  type DomainClusterId,
+} from '@/data/domainClusters';
+import {
   computeBaseOrbitRadius,
+  computeClusterFocusViewport,
   computeFitZoom,
   computeOrbitalLayout,
   type OrbitalPoint,
@@ -78,6 +83,7 @@ export function OrbitalCanvas({
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [pinnedCategory, setPinnedCategory] = useState<NodeCategory | null>(null);
   const [hoveredCategory, setHoveredCategory] = useState<NodeCategory | null>(null);
+  const [activeClusterId, setActiveClusterId] = useState<DomainClusterId | null>(null);
   const [focusedSatelliteIndex, setFocusedSatelliteIndex] = useState<number | null>(null);
 
   // Phase 2 & 3 + Static Pages Option 1 state
@@ -252,9 +258,10 @@ export function OrbitalCanvas({
     () =>
       computeOrbitalLayout(
         childrenNodes.map((node) => node.id),
-        stageSize
+        stageSize,
+        activeNode.id === ROOT_NODE_ID ? getClusterForDomain : undefined
       ),
-    [childrenNodes, stageSize]
+    [activeNode.id, childrenNodes, stageSize]
   );
 
   const satellitePositions = orbitalLayout.points;
@@ -364,6 +371,7 @@ export function OrbitalCanvas({
         return;
       }
       hasUserAdjustedViewportRef.current = false;
+      setActiveClusterId(null);
       setPan({ x: 0, y: 0 });
       setEntryOffset(
         originPoint ? { x: originPoint.x, y: originPoint.y } : { x: 0, y: 0 }
@@ -477,6 +485,14 @@ export function OrbitalCanvas({
           setInspectedNodeId(null);
           return;
         }
+        if (activeClusterId) {
+          event.preventDefault();
+          hasUserAdjustedViewportRef.current = false;
+          setActiveClusterId(null);
+          setPan({ x: 0, y: 0 });
+          setZoom(childrenNodes.length > 9 ? fitZoom : 1);
+          return;
+        }
         if (activeNode.parentId) {
           event.preventDefault();
           handleStepUp();
@@ -517,8 +533,10 @@ export function OrbitalCanvas({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activeClusterId,
     activeNode.parentId,
     childrenNodes,
+    fitZoom,
     focusedSatelliteIndex,
     handleStepUp,
     inspectedNodeId,
@@ -652,9 +670,41 @@ export function OrbitalCanvas({
 
   const handleFitMap = useCallback(() => {
     hasUserAdjustedViewportRef.current = false;
+    setActiveClusterId(null);
     setPan({ x: 0, y: 0 });
     setZoom(childrenNodes.length > 9 ? fitZoom : 1);
   }, [childrenNodes.length, fitZoom]);
+
+  const handleSelectCluster = useCallback(
+    (clusterId: DomainClusterId | null) => {
+      if (Date.now() < suppressClickUntilRef.current) return;
+      if (!clusterId || activeClusterId === clusterId) {
+        hasUserAdjustedViewportRef.current = false;
+        setActiveClusterId(null);
+        setPan({ x: 0, y: 0 });
+        setZoom(childrenNodes.length > 9 ? fitZoom : 1);
+        return;
+      }
+
+      const targetCloud = orbitalLayout.clusterClouds.find(
+        (c) => c.cluster.id === clusterId
+      );
+      if (!targetCloud) return;
+
+      hasUserAdjustedViewportRef.current = true;
+      setActiveClusterId(clusterId);
+      const viewport = computeClusterFocusViewport(targetCloud, stageSize);
+      setZoom(viewport.zoom);
+      setPan(viewport.pan);
+    },
+    [
+      activeClusterId,
+      childrenNodes.length,
+      fitZoom,
+      orbitalLayout.clusterClouds,
+      stageSize,
+    ]
+  );
 
   const handleRecenterMap = useCallback(() => {
     hasUserAdjustedViewportRef.current = true;
@@ -775,32 +825,104 @@ export function OrbitalCanvas({
           }
         />
 
-        <div className="pointer-events-none relative z-20 flex flex-wrap items-center justify-between gap-3 px-4 pt-3 sm:px-6">
-          <CategoryLegend
-            childrenNodes={childrenNodes}
-            activeCategory={pinnedCategory}
-            onSelectCategory={setPinnedCategory}
-            onHoverCategory={setHoveredCategory}
-          />
+        <div className="pointer-events-none relative z-20 flex flex-col gap-2 px-4 pt-3 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CategoryLegend
+              childrenNodes={childrenNodes}
+              activeCategory={pinnedCategory}
+              onSelectCategory={setPinnedCategory}
+              onHoverCategory={setHoveredCategory}
+            />
 
-          <div className="hidden items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 px-3 py-1 text-[11px] text-slate-500 shadow-2xs backdrop-blur-md xl:flex">
-            <span className="font-semibold text-slate-700">
-              {childrenNodes.length} {activeNode.id === ROOT_NODE_ID ? 'domains' : 'nodes'}
-            </span>
-            <span className="text-slate-300">•</span>
-            <span>Drag to pan · Scroll to zoom</span>
-            <span className="text-slate-300">•</span>
-            <span>
-              <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
-                ⌘K
-              </kbd>{' '}
-              search
-            </span>
+            <div className="hidden items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 px-3 py-1 text-[11px] text-slate-500 shadow-2xs backdrop-blur-md xl:flex">
+              <span className="font-semibold text-slate-700">
+                {childrenNodes.length} {activeNode.id === ROOT_NODE_ID ? 'domains' : 'nodes'}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span>
+                {orbitalLayout.clusterClouds.length > 0
+                  ? 'Click any colored cloud to zoom in'
+                  : 'Drag to pan · Scroll to zoom'}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span>
+                <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                  ⌘K
+                </kbd>{' '}
+                search
+              </span>
+            </div>
           </div>
+
+          {/* Interactive Cluster Cloud Filter Bar (shown on 57-domain root galaxy) */}
+          {orbitalLayout.clusterClouds.length > 0 && (
+            <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleSelectCluster(null)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-2xs backdrop-blur-md transition ${
+                  activeClusterId === null
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200/90 bg-white/85 text-slate-600 hover:bg-white hover:text-slate-950'
+                }`}
+              >
+                <span>All Clouds</span>
+                <span
+                  className={`font-mono text-[10px] ${
+                    activeClusterId === null ? 'text-slate-300' : 'text-slate-400'
+                  }`}
+                >
+                  {childrenNodes.length}
+                </span>
+              </button>
+
+              {orbitalLayout.clusterClouds.map((cloud) => {
+                const isSelected = activeClusterId === cloud.cluster.id;
+                return (
+                  <button
+                    key={cloud.cluster.id}
+                    type="button"
+                    onClick={() => handleSelectCluster(cloud.cluster.id)}
+                    style={
+                      isSelected
+                        ? {
+                            borderColor: cloud.cluster.accentHex,
+                            backgroundColor: cloud.cluster.accentHex,
+                            color: '#ffffff',
+                          }
+                        : undefined
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-2xs backdrop-blur-md transition ${
+                      isSelected
+                        ? 'shadow-sm'
+                        : 'border-slate-200/90 bg-white/85 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-slate-950'
+                    }`}
+                  >
+                    <span
+                      style={{
+                        backgroundColor: isSelected
+                          ? '#ffffff'
+                          : cloud.cluster.accentHex,
+                      }}
+                      className="h-2 w-2 shrink-0 rounded-full"
+                    />
+                    <span>{cloud.cluster.shortLabel}</span>
+                    <span
+                      className={`font-mono text-[10px] ${
+                        isSelected ? 'text-white/80' : 'text-slate-400'
+                      }`}
+                    >
+                      {cloud.nodeIds.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Floating Map Pan & Zoom Controls */}
-        <div className="pointer-events-none absolute top-24 right-4 z-30 sm:right-6">
+        <div className="pointer-events-none absolute bottom-24 right-4 z-30 sm:right-6">
           <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/85 p-1 text-slate-600 shadow-sm backdrop-blur-md">
             <button
               type="button"
@@ -900,10 +1022,66 @@ export function OrbitalCanvas({
               transformOrigin: '0 0',
               transition: isPanning
                 ? 'none'
-                : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+                : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
             className="pointer-events-none absolute h-0 w-0"
           >
+            {/* Colored Thematic Nebula Clouds behind nodes & connectors */}
+            {orbitalLayout.clusterClouds.map((cloud) => {
+              const isCloudDimmed =
+                activeClusterId !== null && activeClusterId !== cloud.cluster.id;
+              const isCloudSelected = activeClusterId === cloud.cluster.id;
+              const labelScale = isCloudSelected
+                ? 1
+                : Math.min(2.15, Math.max(1, 0.7 / Math.max(zoom, 0.28)));
+
+              return (
+                <div key={`cloud-${cloud.cluster.id}`}>
+                  {/* Soft Radial Nebula Cloud Backdrop */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCluster(cloud.cluster.id)}
+                    aria-label={`Focus ${cloud.cluster.label} cluster (${cloud.nodeIds.length} domains)`}
+                    style={{
+                      left: cloud.cx,
+                      top: cloud.cy,
+                      width: cloud.cloudRadius * 2,
+                      height: cloud.cloudRadius * 2,
+                      transform: 'translate(-50%, -50%)',
+                      background: `radial-gradient(circle at 48% 46%, ${cloud.cluster.cloudTintCore} 0%, ${cloud.cluster.cloudTintMid} 56%, rgba(255,255,255,0) 76%)`,
+                      borderColor: isCloudSelected
+                        ? cloud.cluster.accentHex
+                        : cloud.cluster.cloudBorder,
+                      opacity: isCloudDimmed ? 0.22 : 1,
+                    }}
+                    className="pointer-events-auto absolute rounded-full border border-dashed transition-opacity duration-300 hover:brightness-95"
+                  />
+
+                  {/* Clickable Outer Cluster Title Banner */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCluster(cloud.cluster.id)}
+                    style={{
+                      left: cloud.labelX,
+                      top: cloud.labelY,
+                      transform: `translate(-50%, -50%) scale(${labelScale})`,
+                      opacity: isCloudDimmed ? 0.3 : 1,
+                    }}
+                    className={`pointer-events-auto absolute z-15 inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-bold shadow-md backdrop-blur-md transition duration-200 hover:scale-105 ${cloud.cluster.badgeClass}`}
+                  >
+                    <span
+                      style={{ backgroundColor: cloud.cluster.accentHex }}
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    />
+                    <span>{cloud.cluster.label}</span>
+                    <span className="rounded-full bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                      {cloud.nodeIds.length}
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+
             <svg
               width={worldExtent * 2}
               height={worldExtent * 2}
@@ -971,11 +1149,52 @@ export function OrbitalCanvas({
                   if (!point) return null;
 
                   const childTheme = CATEGORY_THEMES[child.category];
+                  const clusterMeta =
+                    orbitalLayout.clusterClouds.length > 0
+                      ? getClusterForDomain(child.id)
+                      : undefined;
                   const isHighlighted =
                     hoveredNodeId === child.id || focusedSatelliteIndex === idx;
-                  const isDimmed =
+                  const isDimmedByCategory =
                     effectiveHighlightCategory !== null &&
                     child.category !== effectiveHighlightCategory;
+                  const isDimmedByCluster =
+                    activeClusterId !== null &&
+                    point.clusterId !== activeClusterId;
+                  const isDimmed = isDimmedByCategory || isDimmedByCluster;
+
+                  if (
+                    point.clusterCx !== undefined &&
+                    point.clusterCy !== undefined
+                  ) {
+                    const ctrlX = point.clusterCx * 0.62;
+                    const ctrlY = point.clusterCy * 0.62;
+                    return (
+                      <motion.path
+                        key={`connector-${activeNode.id}-${child.id}`}
+                        d={`M 0 0 Q ${ctrlX} ${ctrlY} ${point.x} ${point.y}`}
+                        fill="none"
+                        initial={{ pathLength: 0, opacity: 0 }}
+                        animate={{
+                          pathLength: 1,
+                          opacity: isDimmed ? 0.1 : isHighlighted ? 0.95 : 0.65,
+                        }}
+                        exit={{ opacity: 0 }}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 260,
+                          damping: 26,
+                          delay: Math.min(idx * 0.01, 0.25),
+                        }}
+                        stroke={
+                          isHighlighted
+                            ? childTheme.accentHex
+                            : clusterMeta?.connectorStroke ?? childTheme.connectorStroke
+                        }
+                        strokeWidth={isHighlighted ? 2.4 : 1.35}
+                      />
+                    );
+                  }
 
                   return (
                     <motion.line
@@ -1032,8 +1251,9 @@ export function OrbitalCanvas({
 
                 const childSubCount = getLiveChildren(child.id).length;
                 const isDimmed =
-                  effectiveHighlightCategory !== null &&
-                  child.category !== effectiveHighlightCategory;
+                  (effectiveHighlightCategory !== null &&
+                    child.category !== effectiveHighlightCategory) ||
+                  (activeClusterId !== null && point.clusterId !== activeClusterId);
 
                 return (
                   <SatelliteNode

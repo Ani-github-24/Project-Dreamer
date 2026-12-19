@@ -17,6 +17,10 @@ import {
   computeSeededOrbitalPositions,
 } from '../src/lib/orbitalLayout';
 import {
+  DOMAIN_CLUSTERS,
+  getClusterForDomain,
+} from '../src/data/domainClusters';
+import {
   buildSemanticIndex,
   searchNodesSemantic,
 } from '../src/lib/semanticSearch';
@@ -46,21 +50,40 @@ async function main() {
     `Expected 57 top-level domains, found ${depth1Domains.length}`
   );
 
-  // Verify multi-ring root orbital layout and fit-zoom math
+  // Verify clustered colored-cloud root orbital layout and fit-zoom math
+  for (const d of depth1Domains) {
+    await assert(
+      Boolean(getClusterForDomain(d.id)),
+      `Domain ${d.id} missing cluster assignment`
+    );
+  }
   const rootLayout = computeOrbitalLayout(
     depth1Domains.map((d) => d.id),
-    { width: 1280, height: 760 }
+    { width: 1280, height: 760 },
+    getClusterForDomain
   );
   await assert(
-    rootLayout.ringRadii.length >= 4,
-    `Expected multi-ring root layout (>= 4 rings), got ${rootLayout.ringRadii.length}`
+    rootLayout.clusterClouds.length === DOMAIN_CLUSTERS.length,
+    `Expected ${DOMAIN_CLUSTERS.length} cluster clouds, got ${rootLayout.clusterClouds.length}`
   );
+  for (let i = 0; i < rootLayout.points.length; i += 1) {
+    for (let j = i + 1; j < rootLayout.points.length; j += 1) {
+      const dist = Math.hypot(
+        rootLayout.points[i].x - rootLayout.points[j].x,
+        rootLayout.points[i].y - rootLayout.points[j].y
+      );
+      await assert(
+        dist >= 154,
+        `Clustered root sibling overlap (${dist.toFixed(1)}px) between ${rootLayout.points[i].id} and ${rootLayout.points[j].id}`
+      );
+    }
+  }
   const rootFitZoom = computeFitZoom(rootLayout.maxRadius, {
     width: 1280,
     height: 760,
   });
   await assert(
-    rootFitZoom > 0.3 && rootFitZoom <= 1,
+    rootFitZoom >= 0.24 && rootFitZoom <= 1,
     `Invalid root fitZoom: ${rootFitZoom}`
   );
 
