@@ -73,12 +73,12 @@ export function computeBaseOrbitRadius(
   childCount: number,
   bounds: OrbitalStageBounds
 ): number {
-  if (childCount > 9) {
+  if (childCount > 10) {
     return MULTI_RING_BASE_RADIUS_PX;
   }
 
-  const countFactor = clamp((childCount - 2) / 7, 0, 1);
-  const idealRadius = 272 + countFactor * 42;
+  const countFactor = clamp((childCount - 2) / 8, 0, 1);
+  const idealRadius = 272 + countFactor * 52; // 272px..324px for up to 10 children
 
   const safeW = bounds.width > 0 ? bounds.width : 1280;
   const safeH = bounds.height > 0 ? bounds.height : 840;
@@ -97,23 +97,23 @@ export function computeBaseOrbitRadius(
   return clamp(
     Math.max(idealRadius, minChordRadius),
     MIN_RADIUS_PX,
-    Math.min(MAX_SINGLE_RING_RADIUS_PX, Math.max(maxViewportRadius, minChordRadius))
+    Math.min(MAX_SINGLE_RING_RADIUS_PX + 10, Math.max(maxViewportRadius, minChordRadius))
   );
 }
 
 /**
- * Computes an auto-fit zoom factor so large constellations or clustered clouds fit cleanly.
+ * Computes an auto-fit zoom factor so large constellations, clustered clouds, or 10-node rings fit cleanly.
  */
 export function computeFitZoom(
   maxRadius: number,
   bounds: OrbitalStageBounds
 ): number {
-  if (maxRadius <= 340) return 1;
+  if (maxRadius <= 300) return 1;
   const safeW = bounds.width > 0 ? bounds.width : 1280;
   const safeH = bounds.height > 0 ? bounds.height : 760;
-  const worldSpan = (maxRadius + CHILD_CARD_DIAMETER / 2 + 64) * 2;
-  const fitX = Math.max(320, safeW - 72) / worldSpan;
-  const fitY = Math.max(280, safeH - 64) / worldSpan;
+  const worldSpan = (maxRadius + CHILD_CARD_DIAMETER / 2 + 56) * 2;
+  const fitX = Math.max(320, safeW - 64) / worldSpan;
+  const fitY = Math.max(280, safeH - 48) / worldSpan;
   return clamp(Number(Math.min(fitX, fitY).toFixed(2)), 0.24, 1);
 }
 
@@ -333,15 +333,15 @@ export function computeOrbitalLayout(
     return { points: [], ringRadii: [], maxRadius: 0, clusterClouds: [] };
   }
 
-  // Single-ring mode for <= 9 children
-  if (count <= 9) {
+  // Single-ring mode for <= 10 children (e.g. 10 sub-domains per domain)
+  if (count <= 10) {
     const baseRadius = computeBaseOrbitRadius(count, bounds);
     const startAngle = count === 1 ? -Math.PI / 4 : -Math.PI / 2;
     const step = (Math.PI * 2) / count;
-    const maxJitterRad = (MAX_JITTER_DEG * Math.PI) / 180;
+    const maxJitterRad = ((count >= 9 ? 5.5 : MAX_JITTER_DEG) * Math.PI) / 180;
     const minBound =
       baseRadius >= MIN_RADIUS_PX ? MIN_RADIUS_PX : baseRadius * 0.94;
-    const maxBound = Math.max(baseRadius + 12, MAX_SINGLE_RING_RADIUS_PX);
+    const maxBound = Math.max(baseRadius + 12, MAX_SINGLE_RING_RADIUS_PX + 15);
 
     const points: OrbitalPoint[] = nodeIds.map((id, index) => {
       const angleUnit = hashToUnit(`${id}:angle`);

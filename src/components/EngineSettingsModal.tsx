@@ -213,9 +213,9 @@ export function EngineSettingsModal({
         type="button"
         onClick={() => setIsOpen(true)}
         title="Configure BYOK LLM key & browser graph cache"
-        className="flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/85 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-md transition hover:border-slate-300 hover:bg-white hover:text-slate-950"
+        className="flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/85 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-md transition hover:border-slate-300 hover:bg-white hover:text-slate-950 dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:text-white"
       >
-        <Settings2 className="h-3.5 w-3.5 text-slate-500" />
+        <Settings2 className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
         <span className="hidden md:inline">{modeLabel}</span>
         <span
           className={`h-1.5 w-1.5 rounded-full ${
@@ -231,7 +231,7 @@ export function EngineSettingsModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/30 p-4 backdrop-blur-xs dark:bg-black/65"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 10 }}
@@ -242,19 +242,19 @@ export function EngineSettingsModal({
               role="dialog"
               aria-modal="true"
               aria-label="Research Engine and BYOK Settings"
-              className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+              className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             >
               {/* Header */}
-              <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4">
+              <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950">
                     <KeyRound className="h-4 w-4" />
                   </span>
                   <div>
-                    <h2 className="text-sm font-bold text-slate-900">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                       Expansion Engine &amp; Browser Cache
                     </h2>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Works 100% static on GitHub Pages via OpenAlex + optional BYOK LLM
                     </p>
                   </div>
@@ -264,7 +264,7 @@ export function EngineSettingsModal({
                   type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="Close settings"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -272,12 +272,12 @@ export function EngineSettingsModal({
 
               <div className="space-y-5 p-6">
                 {/* Active Mode Banner */}
-                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/85 p-3.5 text-xs text-slate-600">
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/85 p-3.5 text-xs text-slate-600 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-300">
                   <div className="mb-1 flex items-center justify-between">
-                    <span className="font-semibold text-slate-800">
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">
                       Active Synthesis Mode: {modeLabel}
                     </span>
-                    <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
+                    <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700">
                       {aiNodeCount} expanded nodes
                     </span>
                   </div>
@@ -312,8 +312,8 @@ export function EngineSettingsModal({
                           }
                           className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
                             draft.provider === opt.id
-                              ? 'border-slate-900 bg-slate-900 text-white'
-                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-950'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                           }`}
                         >
                           {opt.label}
@@ -338,7 +338,7 @@ export function EngineSettingsModal({
                           setDraft((prev) => ({ ...prev, apiKey: e.target.value }))
                         }
                         placeholder="AIza... (Gemini) or sk-... (OpenAI)"
-                        className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-10 pl-3 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-10 pl-3 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                       />
                       <button
                         type="button"
@@ -371,7 +371,7 @@ export function EngineSettingsModal({
                           setDraft((prev) => ({ ...prev, model: e.target.value }))
                         }
                         placeholder="gemini-2.5-flash / gpt-4o-mini"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                       />
                     </div>
 
@@ -390,7 +390,7 @@ export function EngineSettingsModal({
                           setDraft((prev) => ({ ...prev, baseUrl: e.target.value }))
                         }
                         placeholder="https://api.openai.com/v1"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                       />
                     </div>
                   </div>

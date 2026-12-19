@@ -93,7 +93,7 @@ export function CenterHubNode({
             boxShadow:
               '0 0 42px -4px rgba(6, 182, 212, 0.24), 0 0 60px -10px rgba(16, 185, 129, 0.22), 0 18px 40px -18px rgba(15, 23, 42, 0.16)',
           }}
-          className="pointer-events-auto relative flex h-[220px] w-[220px] flex-col items-center justify-center rounded-full border-[1.5px] bg-white/95 px-5 text-center backdrop-blur-md"
+          className="pointer-events-auto relative flex h-[220px] w-[220px] flex-col items-center justify-center rounded-full border-[1.5px] bg-white/95 px-5 text-center backdrop-blur-md dark:bg-slate-900/95"
         >
           {/* Category Badge */}
           <span
@@ -110,27 +110,27 @@ export function CenterHubNode({
           </span>
 
           {/* Title */}
-          <h1 className="line-clamp-2 text-[15px] font-bold leading-tight tracking-tight text-slate-900">
+          <h1 className="line-clamp-2 text-[15px] font-bold leading-tight tracking-tight text-slate-900 dark:text-slate-50">
             {node.label}
           </h1>
 
           {/* Concise 2-line summary */}
-          <p className="mt-1.5 line-clamp-2 max-w-[168px] text-[11px] leading-snug text-slate-500">
+          <p className="mt-1.5 line-clamp-2 max-w-[168px] text-[11px] leading-snug text-slate-500 dark:text-slate-400">
             {node.summary}
           </p>
 
           {/* Subtle metadata / Back trigger when depth > 0 */}
           <div className="mt-2.5 flex items-center gap-1.5">
             {node.hasChildren ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-                <GitBranch className="h-2.5 w-2.5 text-slate-500" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <GitBranch className="h-2.5 w-2.5 text-slate-500 dark:text-slate-400" />
                 {childCount} {childCount === 1 ? 'node' : 'nodes'}
               </span>
             ) : (
               <button
                 type="button"
                 onClick={() => onInspectBlueprint?.(node.id)}
-                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80 transition hover:bg-emerald-100"
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80 transition hover:bg-emerald-100 dark:bg-emerald-950/80 dark:text-emerald-300 dark:ring-emerald-700/80 dark:hover:bg-emerald-900/80"
               >
                 <Sparkles className="h-2.5 w-2.5" />
                 Blueprint
@@ -142,7 +142,7 @@ export function CenterHubNode({
                 type="button"
                 onClick={onAscend}
                 title="Back / Up One Level"
-                className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950"
+                className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 shadow-2xs transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-white"
               >
                 <ArrowUpLeft className="h-2.5 w-2.5" />
                 Back
@@ -153,8 +153,8 @@ export function CenterHubNode({
           {/* Dedicated Action Pills anchored cleanly below center hub without shifting (0, 0) */}
           <div className="pointer-events-none absolute top-full left-1/2 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 pt-3">
             {isExpanding ? (
-              <div className="pointer-events-auto inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-cyan-200 bg-white/95 px-4 py-1.5 text-[11px] font-semibold text-teal-800 shadow-md backdrop-blur-md">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-600" />
+              <div className="pointer-events-auto inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-cyan-200 bg-white/95 px-4 py-1.5 text-[11px] font-semibold text-teal-800 shadow-md backdrop-blur-md dark:border-cyan-700/80 dark:bg-slate-900/95 dark:text-cyan-200">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-600 dark:text-cyan-400" />
                 <span>Synthesizing sub-domains &amp; indexing arXiv literature...</span>
               </div>
             ) : (
@@ -163,9 +163,9 @@ export function CenterHubNode({
                   <button
                     type="button"
                     onClick={() => onInspectBlueprint(node.id)}
-                    className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/90 bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-emerald-800 shadow-md shadow-emerald-500/10 backdrop-blur-md transition hover:border-emerald-300 hover:bg-emerald-50"
+                    className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/90 bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-emerald-800 shadow-md shadow-emerald-500/10 backdrop-blur-md transition hover:border-emerald-300 hover:bg-emerald-50 dark:border-emerald-700/80 dark:bg-slate-900/95 dark:text-emerald-300 dark:hover:bg-emerald-950/90"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>Inspect Research Blueprint</span>
                   </button>
                 )}
@@ -174,9 +174,9 @@ export function CenterHubNode({
                   <button
                     type="button"
                     onClick={() => onExpandNode(node.id)}
-                    className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-900 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-md transition hover:bg-slate-800"
+                    className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-900 px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-md backdrop-blur-md transition hover:bg-slate-800 dark:border-slate-700 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white"
                   >
-                    <Waypoints className="h-3.5 w-3.5 text-cyan-300" />
+                    <Waypoints className="h-3.5 w-3.5 text-cyan-300 dark:text-cyan-700" />
                     <span>Explore Deeper Sub-Components / Bottlenecks</span>
                   </button>
                 )}
@@ -250,9 +250,9 @@ export function SatelliteNode({
           onFocus={() => onHover(node.id)}
           onBlur={() => onHover(null)}
           style={{ boxShadow: theme.pillShadow }}
-          className={`pointer-events-auto group relative flex h-[140px] w-[140px] cursor-pointer flex-col items-center justify-center rounded-[44px] border bg-white/95 px-3.5 text-center backdrop-blur-md transition-colors ${
+          className={`pointer-events-auto group relative flex h-[140px] w-[140px] cursor-pointer flex-col items-center justify-center rounded-[44px] border bg-white/95 px-3.5 text-center backdrop-blur-md transition-colors dark:bg-slate-900/92 ${
             theme.borderClass
-          } ${isKeyboardFocused ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#FAFAFC]' : ''}`}
+          } ${isKeyboardFocused ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#FAFAFC] dark:ring-offset-[#070B14]' : ''}`}
         >
           {/* Glowing category indicator dot */}
           <span
@@ -264,12 +264,12 @@ export function SatelliteNode({
           />
 
           {/* Node Title */}
-          <span className="line-clamp-3 text-[12px] font-semibold leading-snug text-slate-800 group-hover:text-slate-950">
+          <span className="line-clamp-3 text-[12px] font-semibold leading-snug text-slate-800 group-hover:text-slate-950 dark:text-slate-100 dark:group-hover:text-white">
             {node.label}
           </span>
 
           {/* Subtle branch/leaf/AI affordance */}
-          <span className="mt-1.5 inline-flex items-center gap-0.5 text-[10px] font-medium text-slate-400 group-hover:text-slate-600">
+          <span className="mt-1.5 inline-flex items-center gap-0.5 text-[10px] font-medium text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300">
             {node.hasChildren ? (
               <>
                 <span>
@@ -278,7 +278,7 @@ export function SatelliteNode({
                 <ChevronRight className="h-2.5 w-2.5 transition-transform group-hover:translate-x-0.5" />
               </>
             ) : node.isAiGenerated ? (
-              <span className="inline-flex items-center gap-0.5 text-teal-600">
+              <span className="inline-flex items-center gap-0.5 text-teal-600 dark:text-teal-400">
                 <Sparkles className="h-2.5 w-2.5" />
                 AI + arXiv
               </span>

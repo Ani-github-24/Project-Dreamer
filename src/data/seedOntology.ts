@@ -3,6 +3,10 @@ import {
   EXPANDED_COMPARISON_META,
   EXPANDED_DOMAINS,
 } from '@/data/expandedDomains';
+import {
+  EXPANDED_SUBDOMAINS,
+  EXPANDED_SUBDOMAIN_COMPARISON_META,
+} from '@/data/expandedSubdomains';
 
 export const ROOT_NODE_ID = 'cs-root';
 
@@ -1021,10 +1025,12 @@ export const SEED_ONTOLOGY: CSNode[] = [
     ],
   },
   ...EXPANDED_DOMAINS,
+  ...EXPANDED_SUBDOMAINS,
 ];
 
 export const CAPSTONE_COMPARISON_META: Record<string, CapstoneComparisonMeta> = {
   ...EXPANDED_COMPARISON_META,
+  ...EXPANDED_SUBDOMAIN_COMPARISON_META,
   'oled-backplane-tcon': {
     hardwareRequirements: 'FPGA Dev Board (Lattice/Xilinx) + Logic Analyzer',
     targetVenue: 'IEEE JSSC / SID Display Week',

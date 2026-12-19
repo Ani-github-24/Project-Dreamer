@@ -100,14 +100,14 @@ export function ShortlistTray({
   return (
     <>
       {/* Persistent Bottom-Left 3-Slot Floating Shortlist Tray */}
-      <div className="pointer-events-auto relative z-30 flex flex-col gap-2 rounded-2xl border border-slate-200/90 bg-white/88 p-3 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.16)] backdrop-blur-md sm:w-[356px]">
+      <div className="pointer-events-auto relative z-30 flex flex-col gap-2 rounded-2xl border border-slate-200/90 bg-white/88 p-3 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.16)] backdrop-blur-md sm:w-[356px] dark:border-slate-700/80 dark:bg-slate-900/90 dark:shadow-[0_18px_42px_-16px_rgba(0,0,0,0.75)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <BookmarkCheck className="h-3.5 w-3.5 text-emerald-600" />
-            <span className="text-[11px] font-semibold tracking-wide text-slate-700 uppercase">
+            <BookmarkCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-[11px] font-semibold tracking-wide text-slate-700 uppercase dark:text-slate-200">
               Capstone Shortlist
             </span>
-            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {shortlistedNodes.length}/{MAX_SLOTS}
             </span>
           </div>
@@ -117,7 +117,7 @@ export function ShortlistTray({
               <button
                 type="button"
                 onClick={onClearAll}
-                className="rounded-full px-2 py-0.5 text-[10px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-full px-2 py-0.5 text-[10px] font-medium text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 Clear
               </button>
@@ -134,8 +134,8 @@ export function ShortlistTray({
               }
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                 canCompare
-                  ? 'bg-slate-900 text-white shadow-xs hover:bg-slate-800'
-                  : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                  ? 'bg-slate-900 text-white shadow-xs hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white'
+                  : 'cursor-not-allowed bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
               }`}
             >
               <Columns3 className="h-3 w-3" />
@@ -146,10 +146,10 @@ export function ShortlistTray({
 
         {/* Locked-In Capstone Status Pill (handles both resolved and orphan locks) */}
         {lockedCapstoneNode ? (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/85 px-2.5 py-1.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/90 bg-emerald-50/85 px-2.5 py-1.5 dark:border-emerald-700/75 dark:bg-emerald-950/60">
             <div className="flex min-w-0 items-center gap-1.5">
-              <Lock className="h-3 w-3 shrink-0 text-emerald-700" />
-              <span className="truncate text-[11px] font-semibold text-emerald-900">
+              <Lock className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-400" />
+              <span className="truncate text-[11px] font-semibold text-emerald-900 dark:text-emerald-200">
                 Locked: {lockedCapstoneNode.label}
               </span>
             </div>
@@ -188,7 +188,7 @@ export function ShortlistTray({
               return (
                 <div
                   key={`empty-slot-${slotIdx}`}
-                  className="flex h-12 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-2 text-center text-[10px] font-medium text-slate-400"
+                  className="flex h-12 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-2 text-center text-[10px] font-medium text-slate-400 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-500"
                 >
                   Slot {slotIdx + 1}
                 </div>
@@ -203,8 +203,8 @@ export function ShortlistTray({
                 key={node.id}
                 className={`group relative flex h-12 items-center gap-1.5 rounded-xl border px-2 py-1.5 shadow-2xs transition ${
                   isLocked
-                    ? 'border-emerald-400 bg-emerald-50/60'
-                    : 'border-slate-200/90 bg-white hover:border-slate-300'
+                    ? 'border-emerald-400 bg-emerald-50/60 dark:border-emerald-600 dark:bg-emerald-950/55'
+                    : 'border-slate-200/90 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/90 dark:hover:border-slate-600'
                 }`}
               >
                 <button
@@ -220,7 +220,7 @@ export function ShortlistTray({
                     }}
                     className="h-2 w-2 shrink-0 rounded-full"
                   />
-                  <span className="line-clamp-2 text-[10px] font-semibold leading-tight text-slate-800 group-hover:text-slate-950">
+                  <span className="line-clamp-2 text-[10px] font-semibold leading-tight text-slate-800 group-hover:text-slate-950 dark:text-slate-100 dark:group-hover:text-white">
                     {node.label}
                   </span>
                 </button>
@@ -229,7 +229,7 @@ export function ShortlistTray({
                   type="button"
                   onClick={() => onRemove(node.id)}
                   aria-label={`Remove ${node.label} from shortlist`}
-                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-800"
+                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-700 dark:hover:text-white"
                 >
                   <X className="h-2.5 w-2.5" />
                 </button>
@@ -247,7 +247,7 @@ export function ShortlistTray({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsCompareOpen(false)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm dark:bg-black/65"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -258,19 +258,19 @@ export function ShortlistTray({
               role="dialog"
               aria-modal="true"
               aria-label="Shortlisted Capstone Candidates Comparison"
-              className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+              className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             >
               {/* Modal Header */}
-              <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950">
                     <Columns3 className="h-4 w-4" />
                   </span>
                   <div>
-                    <h2 className="text-base font-bold text-slate-900">
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
                       Capstone Candidate Comparison &amp; Fit Scoring
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       Score lab readiness, team skill fit, and novelty across {shortlistedNodes.length} candidates, then lock in your 2-year topic
                     </p>
                   </div>
@@ -280,7 +280,7 @@ export function ShortlistTray({
                   type="button"
                   onClick={() => setIsCompareOpen(false)}
                   aria-label="Close comparison modal"
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -475,8 +475,8 @@ export function ShortlistTray({
                 <div className="hidden overflow-x-auto md:block">
                 <table className="w-full table-fixed border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className="sticky left-0 z-10 w-48 bg-white pb-4 pr-4 align-bottom text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                    <tr className="border-b border-slate-200 dark:border-slate-800">
+                      <th className="sticky left-0 z-10 w-48 bg-white pb-4 pr-4 align-bottom text-[11px] font-semibold tracking-wider text-slate-400 uppercase dark:bg-slate-900">
                         Evaluation Axis
                       </th>
                       {shortlistedNodes.map((node) => {
@@ -493,10 +493,10 @@ export function ShortlistTray({
                             <div
                               className={`rounded-2xl border p-3.5 ${
                                 isLocked
-                                  ? 'border-emerald-400 bg-emerald-50/50'
+                                  ? 'border-emerald-400 bg-emerald-50/50 dark:border-emerald-600 dark:bg-emerald-950/55'
                                   : isTop
-                                    ? 'border-blue-300 bg-blue-50/35'
-                                    : 'border-slate-200/90 bg-slate-50/75'
+                                    ? 'border-blue-300 bg-blue-50/35 dark:border-blue-600 dark:bg-blue-950/45'
+                                    : 'border-slate-200/90 bg-slate-50/75 dark:border-slate-700 dark:bg-slate-800/75'
                               }`}
                             >
                               <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
@@ -523,15 +523,15 @@ export function ShortlistTray({
                                 </div>
                               </div>
 
-                              <p className="text-sm font-bold text-slate-900">
+                              <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                                 {node.label}
                               </p>
-                              <p className="mt-0.5 line-clamp-1 text-[10px] font-medium text-slate-400">
+                              <p className="mt-0.5 line-clamp-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">
                                 {domainPath}
                               </p>
 
                               {node.capstoneBlueprint && (
-                                <p className="mt-1.5 line-clamp-2 text-[11px] font-medium text-slate-600">
+                                <p className="mt-1.5 line-clamp-2 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                                   {node.capstoneBlueprint.title}
                                 </p>
                               )}
@@ -543,7 +543,7 @@ export function ShortlistTray({
                                     setIsCompareOpen(false);
                                     onInspectNode(node.id);
                                   }}
-                                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800"
+                                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
                                 >
                                   Blueprint →
                                 </button>
@@ -580,10 +580,10 @@ export function ShortlistTray({
                     </tr>
                   </thead>
 
-                  <tbody className="divide-y divide-slate-100 text-xs">
+                  <tbody className="divide-y divide-slate-100 text-xs dark:divide-slate-800">
                     {/* Interactive Team & Lab Fit Scoring Section */}
-                    <tr className="bg-slate-50/50">
-                      <td className="py-3.5 pr-4 font-semibold text-slate-700">
+                    <tr className="bg-slate-50/50 dark:bg-slate-950/40">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-700 dark:text-slate-200">
                         <span className="inline-flex items-center gap-1.5">
                           <Cpu className="h-3.5 w-3.5 text-blue-600" />
                           Lab Readiness (Team Fit)
@@ -622,8 +622,8 @@ export function ShortlistTray({
                       })}
                     </tr>
 
-                    <tr className="bg-slate-50/50">
-                      <td className="py-3.5 pr-4 font-semibold text-slate-700">
+                    <tr className="bg-slate-50/50 dark:bg-slate-950/40">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-700 dark:text-slate-200">
                         <span className="inline-flex items-center gap-1.5">
                           <GraduationCap className="h-3.5 w-3.5 text-emerald-600" />
                           Team Skill Alignment (1–5)
@@ -659,8 +659,8 @@ export function ShortlistTray({
                       })}
                     </tr>
 
-                    <tr className="bg-slate-50/50">
-                      <td className="py-3.5 pr-4 font-semibold text-slate-700">
+                    <tr className="bg-slate-50/50 dark:bg-slate-950/40">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-700 dark:text-slate-200">
                         <span className="inline-flex items-center gap-1.5">
                           <Sparkles className="h-3.5 w-3.5 text-violet-600" />
                           Novelty / Open-Gap Signal (1–5)
@@ -698,7 +698,7 @@ export function ShortlistTray({
 
                     {/* Core Attributes */}
                     <tr>
-                      <td className="py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-600 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1.5">
                           <Layers className="h-3.5 w-3.5 text-slate-400" />
                           Category &amp; Path
@@ -729,18 +729,18 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="py-3.5 pr-4 font-semibold text-slate-600 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1.5">
                           <Gauge className="h-3.5 w-3.5 text-slate-400" />
                           Difficulty &amp; Hardware Specs
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
-                        <td key={node.id} className="px-3 py-3.5 leading-relaxed text-slate-700">
-                          <span className="font-semibold text-slate-900">
+                        <td key={node.id} className="px-3 py-3.5 leading-relaxed text-slate-700 dark:text-slate-300">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
                             {node.capstoneBlueprint?.difficulty ?? '—'}
                           </span>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                             {getComparisonMeta(node).hardwareRequirements}
                           </p>
                         </td>
@@ -748,7 +748,7 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1.5">
                           <Sparkles className="h-3.5 w-3.5 text-slate-400" />
                           Recommended Tech Stack
@@ -760,7 +760,7 @@ export function ShortlistTray({
                             {node.capstoneBlueprint?.techStack.map((tech) => (
                               <span
                                 key={tech}
-                                className="rounded-md border border-blue-200/80 bg-blue-50/70 px-2 py-0.5 font-mono text-[10px] font-medium text-blue-800"
+                                className="rounded-md border border-blue-200/80 bg-blue-50/70 px-2 py-0.5 font-mono text-[10px] font-medium text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300"
                               >
                                 {tech}
                               </span>
@@ -771,7 +771,7 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1.5">
                           <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
                           Prerequisites
@@ -783,7 +783,7 @@ export function ShortlistTray({
                             {node.capstoneBlueprint?.prerequisites.map((req) => (
                               <span
                                 key={req}
-                                className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                                className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
                               >
                                 {req}
                               </span>
@@ -794,7 +794,7 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1.5">
                           <Target className="h-3.5 w-3.5 text-slate-400" />
                           Target Evaluation Metrics
@@ -802,7 +802,7 @@ export function ShortlistTray({
                       </td>
                       {shortlistedNodes.map((node) => (
                         <td key={node.id} className="px-3 py-3.5 align-top">
-                          <ul className="max-h-36 space-y-1 overflow-y-auto pr-1 text-[11px] text-slate-700">
+                          <ul className="max-h-36 space-y-1 overflow-y-auto pr-1 text-[11px] text-slate-700 dark:text-slate-300">
                             {node.capstoneBlueprint?.metrics.map((m) => (
                               <li key={m} className="flex items-start gap-1.5">
                                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-emerald-500" />
@@ -815,14 +815,14 @@ export function ShortlistTray({
                     </tr>
 
                     <tr>
-                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600">
+                      <td className="sticky left-0 bg-white py-3.5 pr-4 font-semibold text-slate-600 dark:bg-slate-900 dark:text-slate-300">
                         <span className="inline-flex items-center gap-1.5">
                           <Trophy className="h-3.5 w-3.5 text-slate-400" />
                           Target Publication Venue
                         </span>
                       </td>
                       {shortlistedNodes.map((node) => (
-                        <td key={node.id} className="px-3 py-3.5 font-semibold text-emerald-700">
+                        <td key={node.id} className="px-3 py-3.5 font-semibold text-emerald-700 dark:text-emerald-400">
                           {getComparisonMeta(node).targetVenue}
                         </td>
                       ))}

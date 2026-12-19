@@ -44,17 +44,22 @@ async function main() {
   const byId = new Map(nodes.map((n) => [n.id, n]));
 
   const depth1Domains = nodes.filter((n) => n.depth === 1);
-  await assert(nodes.length >= 209, `Expected >= 209 nodes, found ${nodes.length}`);
+  await assert(nodes.length >= 663, `Expected >= 663 nodes, found ${nodes.length}`);
   await assert(
     depth1Domains.length === 57,
     `Expected 57 top-level domains, found ${depth1Domains.length}`
   );
 
-  // Verify clustered colored-cloud root orbital layout and fit-zoom math
+  // Verify clustered colored-cloud root orbital layout, fit-zoom math, and >= 10 sub-domains per domain
   for (const d of depth1Domains) {
     await assert(
       Boolean(getClusterForDomain(d.id)),
       `Domain ${d.id} missing cluster assignment`
+    );
+    const domainChildren = nodes.filter((n) => n.parentId === d.id);
+    await assert(
+      domainChildren.length >= 10,
+      `Expected >= 10 sub-domains under ${d.id}, found ${domainChildren.length}`
     );
   }
   const rootLayout = computeOrbitalLayout(

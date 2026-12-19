@@ -24,7 +24,7 @@ export function CategoryLegend({
 }: CategoryLegendProps) {
   return (
     <div
-      className="pointer-events-auto inline-flex flex-wrap items-center gap-1 rounded-full border border-slate-200/90 bg-white/80 p-1 shadow-sm backdrop-blur-md"
+      className="pointer-events-auto inline-flex flex-wrap items-center gap-1 rounded-full border border-slate-200/90 bg-white/80 p-1 shadow-sm backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/85"
       role="group"
       aria-label="Category color legend"
     >
@@ -44,8 +44,8 @@ export function CategoryLegend({
             aria-pressed={isPinned}
             className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
               isPinned
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                ? 'bg-slate-900 text-white shadow-xs dark:bg-slate-100 dark:text-slate-950'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
             }`}
           >
             <span

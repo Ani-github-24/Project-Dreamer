@@ -1,10 +1,18 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #fafafc;
   --foreground: #0f172a;
   --font-geist-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-geist-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html.dark {
+  --background: #070b14;
+  --foreground: #f1f5f9;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -16,15 +24,23 @@
 
 html,
 body {
-  background-color: #fafafc;
-  color: #0f172a;
+  background-color: var(--background);
+  color: var(--foreground);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   overflow: hidden;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
 /* Light Career Dreamer radial dot-matrix grid (#E2E8F0 dots, 24px spacing) */
 .dreamer-dot-grid {
   background-color: #fafafc;
   background-image: radial-gradient(#e2e8f0 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+}
+
+/* Deep Obsidian Starfield Dot-Matrix Grid for Dark Mode */
+html.dark .dreamer-dot-grid {
+  background-color: #070b14;
+  background-image: radial-gradient(#1e293b 1.35px, transparent 1.35px);
   background-size: 24px 24px;
 }

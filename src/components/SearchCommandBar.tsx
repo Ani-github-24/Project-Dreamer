@@ -194,11 +194,11 @@ export function SearchCommandBar({
         type="button"
         onClick={onOpen}
         aria-label="Semantic search and filter ontology nodes"
-        className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-md transition hover:border-slate-300 hover:bg-white hover:text-slate-950"
+        className="flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/85 px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-xs backdrop-blur-md transition hover:border-slate-300 hover:bg-white hover:text-slate-950 dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:text-white"
       >
-        <Search className="h-3.5 w-3.5 text-slate-500" />
+        <Search className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
         <span className="hidden sm:inline">Semantic Search</span>
-        <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+        <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
           ⌘K
         </kbd>
       </button>
@@ -210,7 +210,7 @@ export function SearchCommandBar({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/30 px-4 pt-[8vh] backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/35 px-4 pt-[8vh] backdrop-blur-xs dark:bg-black/65"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.97, y: -8 }}
@@ -221,10 +221,10 @@ export function SearchCommandBar({
               role="dialog"
               aria-modal="true"
               aria-label="Semantic cross-domain search"
-              className="w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+              className="w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             >
               {/* Input Row */}
-              <div className="flex items-center gap-3 border-b border-slate-200/80 px-4 py-3.5">
+              <div className="flex items-center gap-3 border-b border-slate-200/80 px-4 py-3.5 dark:border-slate-800">
                 <Search className="h-4 w-4 shrink-0 text-slate-400" />
                 <input
                   ref={inputRef}
@@ -237,7 +237,7 @@ export function SearchCommandBar({
                   }}
                   onKeyDown={handleKeyDown}
                   placeholder='Try cross-domain queries like "compilers + biology" or "eBPF + satellite"...'
-                  className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                  className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
                 {query && (
                   <button
@@ -263,9 +263,9 @@ export function SearchCommandBar({
               </div>
 
               {/* Controls: Mode Toggle, Domain Filter, Capstones Toggle, Optional AI Rerank */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/75 px-4 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/75 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-950/60">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <div className="mr-1 inline-flex rounded-full border border-slate-200 bg-white p-0.5">
+                  <div className="mr-1 inline-flex rounded-full border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
                     <button
                       type="button"
                       onClick={() => {
@@ -274,8 +274,8 @@ export function SearchCommandBar({
                       }}
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
                         searchMode === 'semantic'
-                          ? 'bg-slate-900 text-white'
-                          : 'text-slate-500 hover:text-slate-800'
+                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                          : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                       }`}
                     >
                       Semantic
@@ -288,8 +288,8 @@ export function SearchCommandBar({
                       }}
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
                         searchMode === 'exact'
-                          ? 'bg-slate-900 text-white'
-                          : 'text-slate-500 hover:text-slate-800'
+                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                          : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                       }`}
                     >
                       Exact
@@ -309,8 +309,8 @@ export function SearchCommandBar({
                         }}
                         className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
                           active
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                            : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
                         }`}
                       >
                         {opt.label}
@@ -325,7 +325,7 @@ export function SearchCommandBar({
                       type="button"
                       onClick={() => void handleByokRerank()}
                       disabled={isReranking}
-                      className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-60"
+                      className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 transition hover:bg-violet-100 disabled:opacity-60 dark:border-violet-700 dark:bg-violet-950/70 dark:text-violet-300"
                     >
                       {isReranking ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -347,7 +347,7 @@ export function SearchCommandBar({
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                       capstonesOnly
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800'
                     }`}
                   >
                     <Sparkles className="h-3 w-3" />
@@ -358,7 +358,7 @@ export function SearchCommandBar({
 
               {/* Suggested Cross-Domain Queries & Recent History when query is empty */}
               {!query.trim() && (
-                <div className="space-y-2 border-b border-slate-100 bg-white px-4 py-2.5">
+                <div className="space-y-2 border-b border-slate-100 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
                       Cross-Domain Probes:
@@ -373,7 +373,7 @@ export function SearchCommandBar({
                           setRerankedResults(null);
                           setActiveIndex(0);
                         }}
-                        className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+                        className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-white"
                       >
                         {sample}
                       </button>
@@ -426,7 +426,9 @@ export function SearchCommandBar({
                             onMouseEnter={() => setActiveIndex(idx)}
                             onClick={() => recordSearchAndJump(node)}
                             className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-left transition ${
-                              isActive ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                              isActive
+                                ? 'bg-slate-100/90 dark:bg-slate-800/90'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/55'
                             }`}
                           >
                             <div className="min-w-0 flex-1">
@@ -438,22 +440,22 @@ export function SearchCommandBar({
                                   }}
                                   className="h-2 w-2 shrink-0 rounded-full"
                                 />
-                                <span className="truncate text-xs font-semibold text-slate-900">
+                                <span className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
                                   {node.label}
                                 </span>
                                 {node.capstoneBlueprint && (
-                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80">
+                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-950/75 dark:text-emerald-300 dark:ring-emerald-700/70">
                                     Blueprint
                                   </span>
                                 )}
                                 {node.isAiGenerated && (
-                                  <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-cyan-200/80">
+                                  <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-cyan-200/80 dark:bg-cyan-950/75 dark:text-cyan-300 dark:ring-cyan-700/70">
                                     AI + Lit
                                   </span>
                                 )}
                               </div>
 
-                              <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                              <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
                                 {path}
                               </p>
 
@@ -462,7 +464,7 @@ export function SearchCommandBar({
                                   {matchedConcepts.map((term) => (
                                     <span
                                       key={term}
-                                      className="rounded bg-slate-200/60 px-1.5 py-0.5 font-mono text-[9px] text-slate-600"
+                                      className="rounded bg-slate-200/60 px-1.5 py-0.5 font-mono text-[9px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                                     >
                                       {term}
                                     </span>
@@ -476,20 +478,20 @@ export function SearchCommandBar({
                                 <span
                                   className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
                                     similarityPct >= 75
-                                      ? 'bg-emerald-100 text-emerald-800'
+                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                                       : similarityPct >= 50
-                                        ? 'bg-blue-100 text-blue-800'
-                                        : 'bg-slate-100 text-slate-600'
+                                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                                   }`}
                                 >
                                   {similarityPct}% match
                                 </span>
                               )}
 
-                              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                                 <span>Jump to Orbit</span>
                                 {isActive ? (
-                                  <CornerDownLeft className="h-2.5 w-2.5 text-slate-500" />
+                                  <CornerDownLeft className="h-2.5 w-2.5 text-slate-500 dark:text-slate-400" />
                                 ) : (
                                   <ArrowUpRight className="h-2.5 w-2.5 text-slate-400" />
                                 )}

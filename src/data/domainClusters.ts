@@ -29,7 +29,7 @@ export const DOMAIN_CLUSTERS: DomainClusterMeta[] = [
     cloudTintMid: 'rgba(16, 185, 129, 0.08)',
     cloudBorder: 'rgba(16, 185, 129, 0.32)',
     connectorStroke: 'rgba(16, 185, 129, 0.34)',
-    badgeClass: 'border-emerald-300/90 bg-emerald-50/95 text-emerald-900',
+    badgeClass: 'border-emerald-300/90 bg-emerald-50/95 text-emerald-900 dark:border-emerald-600/70 dark:bg-emerald-950/85 dark:text-emerald-200',
   },
   {
     id: 'silicon-hardware',
@@ -40,7 +40,7 @@ export const DOMAIN_CLUSTERS: DomainClusterMeta[] = [
     cloudTintMid: 'rgba(245, 158, 11, 0.08)',
     cloudBorder: 'rgba(217, 119, 6, 0.30)',
     connectorStroke: 'rgba(217, 119, 6, 0.32)',
-    badgeClass: 'border-amber-300/90 bg-amber-50/95 text-amber-900',
+    badgeClass: 'border-amber-300/90 bg-amber-50/95 text-amber-900 dark:border-amber-600/70 dark:bg-amber-950/85 dark:text-amber-200',
   },
   {
     id: 'systems-compilers',
@@ -51,7 +51,7 @@ export const DOMAIN_CLUSTERS: DomainClusterMeta[] = [
     cloudTintMid: 'rgba(59, 130, 246, 0.08)',
     cloudBorder: 'rgba(37, 99, 235, 0.30)',
     connectorStroke: 'rgba(37, 99, 235, 0.32)',
-    badgeClass: 'border-blue-300/90 bg-blue-50/95 text-blue-900',
+    badgeClass: 'border-blue-300/90 bg-blue-50/95 text-blue-900 dark:border-blue-600/70 dark:bg-blue-950/85 dark:text-blue-200',
   },
   {
     id: 'security-crypto',
@@ -62,7 +62,7 @@ export const DOMAIN_CLUSTERS: DomainClusterMeta[] = [
     cloudTintMid: 'rgba(139, 92, 246, 0.08)',
     cloudBorder: 'rgba(124, 58, 237, 0.30)',
     connectorStroke: 'rgba(124, 58, 237, 0.32)',
-    badgeClass: 'border-violet-300/90 bg-violet-50/95 text-violet-900',
+    badgeClass: 'border-violet-300/90 bg-violet-50/95 text-violet-900 dark:border-violet-600/70 dark:bg-violet-950/85 dark:text-violet-200',
   },
   {
     id: 'robotics-cps',
@@ -73,7 +73,7 @@ export const DOMAIN_CLUSTERS: DomainClusterMeta[] = [
     cloudTintMid: 'rgba(249, 115, 22, 0.08)',
     cloudBorder: 'rgba(234, 88, 12, 0.30)',
     connectorStroke: 'rgba(234, 88, 12, 0.32)',
-    badgeClass: 'border-orange-300/90 bg-orange-50/95 text-orange-900',
+    badgeClass: 'border-orange-300/90 bg-orange-50/95 text-orange-900 dark:border-orange-600/70 dark:bg-orange-950/85 dark:text-orange-200',
   },
   {
     id: 'networks-theory',
@@ -84,7 +84,7 @@ export const DOMAIN_CLUSTERS: DomainClusterMeta[] = [
     cloudTintMid: 'rgba(6, 182, 212, 0.08)',
     cloudBorder: 'rgba(8, 145, 178, 0.30)',
     connectorStroke: 'rgba(8, 145, 178, 0.32)',
-    badgeClass: 'border-cyan-300/90 bg-cyan-50/95 text-cyan-900',
+    badgeClass: 'border-cyan-300/90 bg-cyan-50/95 text-cyan-900 dark:border-cyan-600/70 dark:bg-cyan-950/85 dark:text-cyan-200',
   },
   {
     id: 'spatial-bio-hci',
@@ -95,7 +95,7 @@ export const DOMAIN_CLUSTERS: DomainClusterMeta[] = [
     cloudTintMid: 'rgba(236, 72, 153, 0.07)',
     cloudBorder: 'rgba(219, 39, 119, 0.28)',
     connectorStroke: 'rgba(219, 39, 119, 0.30)',
-    badgeClass: 'border-pink-300/90 bg-pink-50/95 text-pink-900',
+    badgeClass: 'border-pink-300/90 bg-pink-50/95 text-pink-900 dark:border-pink-600/70 dark:bg-pink-950/85 dark:text-pink-200',
   },
 ];
 

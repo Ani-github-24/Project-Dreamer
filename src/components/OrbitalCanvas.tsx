@@ -55,6 +55,7 @@ import {
 import { expandNodeInBrowser } from '@/lib/clientExpand';
 
 const SHORTLIST_STORAGE_KEY = 'cs-dreamer-shortlist-v1';
+const THEME_STORAGE_KEY = 'project-dreamer-theme-v1';
 const MAX_SHORTLIST_ITEMS = 3;
 
 interface OrbitalCanvasProps {
@@ -102,6 +103,25 @@ export function OrbitalCanvas({
     Record<string, CandidateFitRating>
   >({});
   const [isCharterOpen, setIsCharterOpen] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+
+  // Sync dark mode state with initial <html> class set by anti-flash script
+  useEffect(() => {
+    setIsDark(document.documentElement.classList.contains('dark'));
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setIsDark((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle('dark', next);
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light');
+      } catch {
+        // Ignore storage write errors
+      }
+      return next;
+    });
+  }, []);
 
   // Reactive graph indexes built from current nodesList (seed + DB-cached AI expansions)
   const nodesById = useMemo(
@@ -796,6 +816,8 @@ export function OrbitalCanvas({
       >
         <BreadcrumbNav
           ancestors={ancestors}
+          isDark={isDark}
+          onToggleTheme={handleToggleTheme}
           onSelectNode={(id) => navigateToNode(id)}
           onStepUp={handleStepUp}
           onResetRoot={handleResetRoot}
@@ -834,19 +856,19 @@ export function OrbitalCanvas({
               onHoverCategory={setHoveredCategory}
             />
 
-            <div className="hidden items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 px-3 py-1 text-[11px] text-slate-500 shadow-2xs backdrop-blur-md xl:flex">
-              <span className="font-semibold text-slate-700">
+            <div className="hidden items-center gap-2 rounded-full border border-slate-200/80 bg-white/75 px-3 py-1 text-[11px] text-slate-500 shadow-2xs backdrop-blur-md xl:flex dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
                 {childrenNodes.length} {activeNode.id === ROOT_NODE_ID ? 'domains' : 'nodes'}
               </span>
-              <span className="text-slate-300">•</span>
+              <span className="text-slate-300 dark:text-slate-600">•</span>
               <span>
                 {orbitalLayout.clusterClouds.length > 0
                   ? 'Click any colored cloud to zoom in'
                   : 'Drag to pan · Scroll to zoom'}
               </span>
-              <span className="text-slate-300">•</span>
+              <span className="text-slate-300 dark:text-slate-600">•</span>
               <span>
-                <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                   ⌘K
                 </kbd>{' '}
                 search
@@ -862,14 +884,16 @@ export function OrbitalCanvas({
                 onClick={() => handleSelectCluster(null)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-2xs backdrop-blur-md transition ${
                   activeClusterId === null
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200/90 bg-white/85 text-slate-600 hover:bg-white hover:text-slate-950'
+                    ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-950'
+                    : 'border-slate-200/90 bg-white/85 text-slate-600 hover:bg-white hover:text-slate-950 dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
                 }`}
               >
                 <span>All Clouds</span>
                 <span
                   className={`font-mono text-[10px] ${
-                    activeClusterId === null ? 'text-slate-300' : 'text-slate-400'
+                    activeClusterId === null
+                      ? 'text-slate-300 dark:text-slate-600'
+                      : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
                   {childrenNodes.length}
@@ -895,7 +919,7 @@ export function OrbitalCanvas({
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-2xs backdrop-blur-md transition ${
                       isSelected
                         ? 'shadow-sm'
-                        : 'border-slate-200/90 bg-white/85 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-slate-950'
+                        : 'border-slate-200/90 bg-white/85 text-slate-700 hover:border-slate-300 hover:bg-white hover:text-slate-950 dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800 dark:hover:text-white'
                     }`}
                   >
                     <span
@@ -923,13 +947,13 @@ export function OrbitalCanvas({
 
         {/* Floating Map Pan & Zoom Controls */}
         <div className="pointer-events-none absolute bottom-24 right-4 z-30 sm:right-6">
-          <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/85 p-1 text-slate-600 shadow-sm backdrop-blur-md">
+          <div className="pointer-events-auto inline-flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/85 p-1 text-slate-600 shadow-sm backdrop-blur-md dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-300">
             <button
               type="button"
               onClick={() => handleZoomBy(-0.15)}
               title="Zoom out"
               aria-label="Zoom out"
-              className="rounded-full p-1.5 transition hover:bg-slate-100 hover:text-slate-950"
+              className="rounded-full p-1.5 transition hover:bg-slate-100 hover:text-slate-950 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -941,7 +965,7 @@ export function OrbitalCanvas({
                 setZoom((prev) => (Math.abs(prev - 1) < 0.04 ? fitZoom : 1));
               }}
               title="Toggle 100% / Fit zoom"
-              className="min-w-[44px] rounded-full px-1.5 py-1 font-mono text-[10px] font-semibold text-slate-700 transition hover:bg-slate-100"
+              className="min-w-[44px] rounded-full px-1.5 py-1 font-mono text-[10px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -950,17 +974,17 @@ export function OrbitalCanvas({
               onClick={() => handleZoomBy(0.15)}
               title="Zoom in"
               aria-label="Zoom in"
-              className="rounded-full p-1.5 transition hover:bg-slate-100 hover:text-slate-950"
+              className="rounded-full p-1.5 transition hover:bg-slate-100 hover:text-slate-950 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
-            <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
             <button
               type="button"
               onClick={handleFitMap}
               title="Fit all orbital rings in view"
               aria-label="Fit map"
-              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold transition hover:bg-slate-100 hover:text-slate-950"
+              className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold transition hover:bg-slate-100 hover:text-slate-950 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <Maximize2 className="h-3 w-3" />
               <span className="hidden sm:inline">Fit</span>
@@ -971,7 +995,7 @@ export function OrbitalCanvas({
                 onClick={handleRecenterMap}
                 title="Recenter on hub node"
                 aria-label="Recenter map"
-                className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white transition hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white transition hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-950 dark:hover:bg-white"
               >
                 <LocateFixed className="h-3 w-3" />
               </button>
